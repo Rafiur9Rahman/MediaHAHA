@@ -60,7 +60,7 @@ class NativePlayback{
   if(windowId){
    fs.mkdirSync(this.data,{recursive:true});const input=path.join(this.data,'embedded-input.conf');
    fs.writeFileSync(input,'ESC script-message app-escape\nF11 script-message app-fullscreen\nf script-message app-fullscreen\nq script-message app-close\nSPACE cycle pause\nLEFT seek -5\nRIGHT seek 5\nMBTN_LEFT_DBL script-message app-fullscreen\n');
-   args.push('--wid='+windowId,'--osc=no','--input-default-bindings=no','--input-cursor=yes','--input-vo-keyboard=yes','--input-conf='+input,'--script='+path.join(this.runtime,'embedded-controls.lua'));
+   args.push('--wid='+windowId,'--window-dragging=no','--input-builtin-dragging=no','--osc=no','--input-default-bindings=no','--input-cursor=yes','--input-vo-keyboard=yes','--input-conf='+input,'--script='+path.join(this.runtime,'embedded-controls.lua'));
   }
   if(record.resumeAt>0)args.push('--start='+record.resumeAt);
   args.push('--volume-max=300','--volume='+(this.volume??100));
