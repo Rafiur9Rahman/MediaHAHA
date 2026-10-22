@@ -28,3 +28,13 @@ runtime/bitplay-source/*
 !runtime/bitplay-source/LICENSE
 .DS_Store
 Thumbs.db
+
+# Native Apple builds and personal signing state
+mobile/**/build/
+mobile/**/DerivedData/
+mobile/**/xcuserdata/
+*.xcuserstate
+*.xcresult/
+*.ipa
+*.mobileprovision
+*.p12

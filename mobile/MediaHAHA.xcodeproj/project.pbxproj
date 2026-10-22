@@ -1,0 +1,33 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 56; objects = {
+A00000000000000000000001 = {isa = PBXProject; attributes = {LastUpgradeCheck = 2700;}; buildConfigurationList = A00000000000000000000002; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en,Base); mainGroup = A00000000000000000000003; productRefGroup = A00000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000005,D00000000000000000000001);};
+A00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000006,A00000000000000000000007); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+A00000000000000000000003 = {isa = PBXGroup; children = (D0000000000000000000000A,A00000000000000000000008,A00000000000000000000004); sourceTree = "<group>";};
+A00000000000000000000004 = {isa = PBXGroup; children = (A00000000000000000000009); name = Products; sourceTree = "<group>";};
+A00000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = A0000000000000000000000A; buildPhases = (A0000000000000000000000B); buildRules = (); dependencies = (); name = MediaHAHA; productName = MediaHAHA; productReference = A00000000000000000000009; productType = "com.apple.product-type.application";};
+A00000000000000000000006 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0;}; name = Debug;};
+A00000000000000000000007 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0;}; name = Release;};
+A00000000000000000000008 = {isa = PBXGroup; path = MediaHAHA; children = (B00000000000000000000000,B00000000000000000000001,B00000000000000000000002); sourceTree = "<group>";};
+A00000000000000000000009 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = MediaHAHA.app; sourceTree = BUILT_PRODUCTS_DIR;};
+A0000000000000000000000A = {isa = XCConfigurationList; buildConfigurations = (A0000000000000000000000C,A0000000000000000000000D); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+A0000000000000000000000B = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C00000000000000000000000,C00000000000000000000001,C00000000000000000000002); runOnlyForDeploymentPostprocessing = 0;};
+A0000000000000000000000C = {isa = XCBuildConfiguration; buildSettings = {ENABLE_TESTABILITY = YES; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; PRODUCT_BUNDLE_IDENTIFIER = com.mediahaha.mobile; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 0.1.0;}; name = Debug;};
+A0000000000000000000000D = {isa = XCBuildConfiguration; buildSettings = {ENABLE_TESTABILITY = YES; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; PRODUCT_BUNDLE_IDENTIFIER = com.mediahaha.mobile; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 0.1.0;}; name = Release;};
+B00000000000000000000000 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>";};
+C00000000000000000000000 = {isa = PBXBuildFile; fileRef = B00000000000000000000000;};
+B00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalog.swift; sourceTree = "<group>";};
+C00000000000000000000001 = {isa = PBXBuildFile; fileRef = B00000000000000000000001;};
+B00000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Playback.swift; sourceTree = "<group>";};
+C00000000000000000000002 = {isa = PBXBuildFile; fileRef = B00000000000000000000002;};
+
+D00000000000000000000001 = {isa = PBXNativeTarget; buildConfigurationList = D00000000000000000000002; buildPhases = (D00000000000000000000003); buildRules = (); dependencies = (D00000000000000000000008); name = MediaHAHATests; productName = MediaHAHATests; productReference = D00000000000000000000004; productType = "com.apple.product-type.bundle.unit-test";};
+D00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (D00000000000000000000005,D00000000000000000000006); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+D00000000000000000000003 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (D00000000000000000000007); runOnlyForDeploymentPostprocessing = 0;};
+D00000000000000000000004 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = MediaHAHATests.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
+D00000000000000000000005 = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = com.mediahaha.mobile.tests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MediaHAHA.app/MediaHAHA"; BUNDLE_LOADER = "$(TEST_HOST)";}; name = Debug;};
+D00000000000000000000006 = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = com.mediahaha.mobile.tests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MediaHAHA.app/MediaHAHA"; BUNDLE_LOADER = "$(TEST_HOST)";}; name = Release;};
+D00000000000000000000007 = {isa = PBXBuildFile; fileRef = D0000000000000000000000A;};
+D00000000000000000000008 = {isa = PBXTargetDependency; target = A00000000000000000000005; targetProxy = D00000000000000000000009;};
+D00000000000000000000009 = {isa = PBXContainerItemProxy; containerPortal = A00000000000000000000001; proxyType = 1; remoteGlobalIDString = A00000000000000000000005; remoteInfo = MediaHAHA;};
+D0000000000000000000000A = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaHAHATests/MilestoneTests.swift; sourceTree = "<group>";};
+}; rootObject = A00000000000000000000001; }
