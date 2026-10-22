@@ -1,11 +1,9 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {NativePlayback}=require('./native.cjs');
 module.exports=({app,dialog,shell,handle,state,save,registerFile,runtime,getWindow})=>{
- state.music=(state.music||[]).map(f=>registerFile(f.path,f.id));state.downloads=state.downloads||[];
+ state.downloads=state.downloads||[];
  for(const job of state.downloads)if(['Preparing','Downloading'].includes(job.status))job.status='Interrupted';
  const jobs=new Map();
- handle('music-import',async()=>{const r=await dialog.showOpenDialog(getWindow(),{title:'Add music',properties:['openFile','multiSelections'],filters:[{name:'Audio',extensions:['mp3','m4a','aac','flac','wav','ogg','opus','webm']}]});if(!r.canceled)for(const file of r.filePaths)if(!state.music.some(f=>f.path===file))state.music.push(registerFile(file));save();return state.music;});
- handle('music-remove',id=>{state.music=state.music.filter(f=>f.id!==id);save();return state.music;});
  handle('downloads-list',()=>state.downloads);
  handle('download-cancel',id=>{jobs.get(id)?.abort();return true;});
  handle('download-reveal',id=>{const j=state.downloads.find(j=>j.id===id);if(j?.status==='Complete')shell.showItemInFolder(j.path);});

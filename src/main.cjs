@@ -40,6 +40,7 @@ app.whenReady().then(() => {
     state.freeProvidersConnected = true;
     save();
   }
+  if (Object.hasOwn(state, 'music')) { delete state.music; save(); }
   const runtime = app.isPackaged ? path.join(process.resourcesPath, 'runtime') : path.join(__dirname, '..', 'runtime');
   native = new NativePlayback(runtime, app.getPath('userData'), record => {
     state.history = [record, ...state.history.filter(r => r.key !== record.key)].slice(0, 150); save();
