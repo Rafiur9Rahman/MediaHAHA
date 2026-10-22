@@ -107,7 +107,12 @@ local function reveal()
 end
 local function action(name) mp.commandv('script-message','app-'..name) end
 mp.register_script_message('embedded-fullscreen',function(v) full=v=='yes';reveal() end)
-mp.observe_property('mouse-pos','native',function(_,v) if dragging then local x=mouse();dragTo(x) end;if v and v.hover then reveal() end end)
+local function pointerMove()
+ if dragging then local x=mouse();dragTo(x) end
+ reveal()
+end
+mp.add_forced_key_binding('mouse_move','embedded-move',pointerMove)
+mp.observe_property('mouse-pos','native',function(_,v) if v and v.hover then pointerMove() end end)
 mp.register_event('start-file',function() starting=true;draw() end)
 mp.register_event('playback-restart',function() starting=false;reveal() end)
 mp.add_periodic_timer(.1,function() phase=(phase+1)%12;if busy() then draw() end end)
@@ -116,6 +121,7 @@ mp.add_forced_key_binding('MBTN_LEFT','embedded-click',function(event)
  local kind=event and event.event or 'press'
  if kind=='up' then if dragging then local x=mouse();dragTo(x);dragging=nil;reveal() end;return end
  if kind~='down' and kind~='press' then return end
+ if not visible then reveal() end
  local x,y=mouse();local selected
  for _,b in ipairs(targets) do if x>=b.x and x<=b.x+b.w and y>=b.y and y<=b.y+b.h then selected=b.id;break end end
  if kind=='down' and (selected=='volume' or selected=='seek') then dragging=selected;dragTo(x);reveal();return end

@@ -44,6 +44,7 @@ local ok,err=pcall(function()
  props['paused-for-cache']=true;timers.tick();timers.hide()
  assert(overlay.data:find('A moment to buffer',1,true),'Buffering indicator disappeared')
  props['paused-for-cache']=false;events['playback-restart']();timers.hide();assert(overlay.data=='','Controls failed to hide')
+ keys.mouse_move();assert(overlay.data~='','Mouse movement did not restore hidden controls');timers.hide();x,y=350,656;keys.MBTN_LEFT({event='down'});assert(table.concat(commands[#commands],'|')=='set_property|volume|150','Hidden slider first click missed');keys.MBTN_LEFT({event='up'});
  messages['embedded-fullscreen']('yes');assert(overlay.data:find('EXIT',1,true),'Fullscreen state label')
 end)
 local f=io.open('artifacts/player-controls-check.txt','w');f:write(ok and 'PASS: startup, buffering, auto-hide, fullscreen and all control hit targets' or tostring(err));f:close()

@@ -30,15 +30,15 @@ func main() {
  if hwnd==0 { panic(err) }
  fmt.Println(hwnd)
  // mpv disables its HWND in --wid mode. Enable only our direct mpv child
- // once, after its initialization; leave later modal enable/disable handling alone.
+ // whenever mpv recreates or disables it. Respect native parent modal state.
  go func(){
-  enabledChildren:=make(map[uintptr]bool)
   for {time.Sleep(100*time.Millisecond)
    child,_,_:=user.NewProc("GetWindow").Call(hwnd,5)
-   if child==0||enabledChildren[child] {continue}
+   if child==0 {continue}
+   parentEnabled,_,_:=user.NewProc("IsWindowEnabled").Call(uintptr(parent));if parentEnabled==0 {continue}
    var cls [32]uint16;user.NewProc("GetClassNameW").Call(child,uintptr(unsafe.Pointer(&cls[0])),32)
    enabled,_,_:=user.NewProc("IsWindowEnabled").Call(child)
-   if syscall.UTF16ToString(cls[:])=="mpv"&&enabled==0 {user.NewProc("EnableWindow").Call(child,1);enabledChildren[child]=true}
+   if syscall.UTF16ToString(cls[:])=="mpv"&&enabled==0 {user.NewProc("EnableWindow").Call(child,1)}
   }
  }()
 
