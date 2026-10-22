@@ -1,0 +1,56 @@
+// Windows child surface for mpv. stdin carries physical client bounds as JSON.
+package main
+
+import (
+ "bufio"
+ "encoding/json"
+ "fmt"
+ "os"
+ "runtime"
+ "strconv"
+ "syscall"
+ "unsafe"
+ "time"
+)
+
+var user = syscall.NewLazyDLL("user32.dll")
+type message struct { Window uintptr; ID uint32; WParam, LParam uintptr; Time uint32; X,Y int32; Private uint32 }
+type bounds struct { X,Y,W,H int32; Visible bool }
+func main() {
+ runtime.LockOSThread()
+ parent,err:=strconv.ParseUint(os.Args[1],10,64); if err!=nil { panic(err) }
+ // Match Electron's per-monitor physical coordinate system.
+ user.NewProc("SetThreadDpiAwarenessContext").Call(^uintptr(3))
+ class,_:=syscall.UTF16PtrFromString("STATIC")
+ title,_:=syscall.UTF16PtrFromString("MediaHAHA Video Surface")
+ // SS_NOTIFY makes STATIC return HTCLIENT rather than HTTRANSPARENT.
+ // Without it Windows skips this host during real mouse hit testing, even
+ // though direct messages to the mpv child appear to work in synthetic tests.
+ hwnd,_,err:=user.NewProc("CreateWindowExW").Call(0,uintptr(unsafe.Pointer(class)),uintptr(unsafe.Pointer(title)),0x40000000|0x02000000|0x04000000|0x00000100,0,0,1,1,uintptr(parent),0,0,0)
+ if hwnd==0 { panic(err) }
+ fmt.Println(hwnd)
+ // mpv disables its HWND in --wid mode. Enable only our direct mpv child
+ // once, after its initialization; leave later modal enable/disable handling alone.
+ go func(){
+  enabledChildren:=make(map[uintptr]bool)
+  for {time.Sleep(100*time.Millisecond)
+   child,_,_:=user.NewProc("GetWindow").Call(hwnd,5)
+   if child==0||enabledChildren[child] {continue}
+   var cls [32]uint16;user.NewProc("GetClassNameW").Call(child,uintptr(unsafe.Pointer(&cls[0])),32)
+   enabled,_,_:=user.NewProc("IsWindowEnabled").Call(child)
+   if syscall.UTF16ToString(cls[:])=="mpv"&&enabled==0 {user.NewProc("EnableWindow").Call(child,1);enabledChildren[child]=true}
+  }
+ }()
+
+ go func(){
+  scanner:=bufio.NewScanner(os.Stdin)
+  for scanner.Scan(){var b bounds;if json.Unmarshal(scanner.Bytes(),&b)!=nil {continue}
+   user.NewProc("SetWindowPos").Call(hwnd,0,uintptr(b.X),uintptr(b.Y),uintptr(b.W),uintptr(b.H),0x0010)
+   show:=uintptr(0);if b.Visible {show=5};user.NewProc("ShowWindow").Call(hwnd,show)
+  }
+  user.NewProc("PostMessageW").Call(hwnd,0x0010,0,0)
+  os.Exit(0)
+ }()
+ var msg message
+ for {r,_,_:=user.NewProc("GetMessageW").Call(uintptr(unsafe.Pointer(&msg)),0,0,0);if r==0||int32(r)==-1 {break};user.NewProc("TranslateMessage").Call(uintptr(unsafe.Pointer(&msg)));user.NewProc("DispatchMessageW").Call(uintptr(unsafe.Pointer(&msg)))}
+}

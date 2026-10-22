@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: http: data:; media-src 'self' https: http: blob: mediahaha:; connect-src https: http:; worker-src blob:; object-src 'none'; frame-src 'none'">
+  <title>MediaHAHA</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="cinema.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#"><span class="brand-icon">▶</span> Media<span>HAHA</span></a>
+    <div class="nav-label">DISCOVER</div>
+    <nav id="navigation">
+      <button data-page="home" class="active"><span>⌂</span> Explore</button>
+      <button data-page="movie"><span>▣</span> Movies</button>
+      <button data-page="series"><span>▤</span> TV shows</button>
+      <button data-page="anime"><span>✧</span> Anime</button>
+      <button data-page="youtube"><span>▷</span> YouTube</button>
+      <div class="nav-label">YOUR SPACE</div>
+      <button data-page="watchlist"><span>♡</span> Watchlist</button>
+      <button data-page="history"><span>◷</span> Continue watching</button>
+      <button data-page="local"><span>▱</span> Local library</button>
+      <button data-page="addons"><span>⊞</span> Addons & sources</button>
+    </nav>
+    <div class="sidebar-footer"><span class="status-dot"></span> Your personal cinema<small>MediaHAHA · Desktop preview</small></div>
+  </aside>
+  <main>
+    <header><div id="breadcrumb">Your next great watch</div><form id="search-form"><span>⌕</span><input id="search" type="search" placeholder="Search movies, shows, anime…" aria-label="Search titles"><kbd>↵</kbd></form><button class="icon-button" id="open-link" title="Play a video URL" aria-label="Play a video URL">↗</button></header>
+    <div id="content" aria-live="polite"></div>
+    <footer>One home for everything you love watching.</footer>
+  </main>
+  <dialog id="details"><div class="details-toolbar"><button class="secondary" id="close-details" aria-label="Close title details">← Back to browsing</button></div><div id="detail-content"></div></dialog>
+  <dialog id="player-dialog"><div class="player-top"><div><small>NOW PLAYING</small><h2 id="player-title"></h2></div><button class="close static" id="close-player" aria-label="Close player">×</button></div><video id="video" controls playsinline></video><div class="player-bottom"><span id="player-status">Ready</span><div><button id="add-subtitle" class="secondary">Load subtitles</button><button id="next-episode" class="primary" hidden>Next episode →</button></div></div></dialog>
+  <dialog id="url-dialog"><h2>Play a video or torrent</h2><p>Paste a direct video URL or a magnet link.</p><form id="url-form"><input id="video-url" type="text" placeholder="https://…/video.mkv or magnet:?…" required><div class="dialog-actions"><button type="button" id="cancel-url" class="secondary">Cancel</button><button class="primary">Play video</button></div></form></dialog>
+  <dialog id="playback-options"><button id="close-playback-options" class="close" aria-label="Back to video">×</button><div id="playback-options-body"></div></dialog>
+  <div id="toast" role="status" hidden></div>
+  <dialog id="next-up"><div class="eyebrow">UP NEXT</div><h2 id="next-up-title"></h2><p id="next-up-time" aria-live="polite"></p><div class="dialog-actions"><button id="cancel-next" class="secondary">Cancel autoplay</button><button id="play-next" class="primary">Play now</button></div></dialog>
+  <script src="../node_modules/hls.js/dist/hls.min.js"></script>
+  <script src="renderer.js"></script>
+  <script src="discovery.js"></script>
+</body>
+</html>

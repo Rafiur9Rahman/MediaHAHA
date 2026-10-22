@@ -1,0 +1,41 @@
+const {_electron:electron}=require('playwright');
+const {execFileSync}=require('node:child_process');
+const path=require('node:path');const assert=require('node:assert/strict');
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{let app;try{
+ const packaged=process.argv.includes('--packaged');
+ app=await electron.launch({...packaged?{executablePath:path.resolve('release/MediaHAHA-win32-x64/MediaHAHA.exe')}:{args:[path.resolve('.')]},env:{...process.env,MEDIAHAHA_TEST_DATA:path.resolve('artifacts/embedded-profile'),MEDIAHAHA_TEST_MUTE:'1',MEDIAHAHA_BROWSER_PLAYER:''}});
+ const w=await app.firstWindow();await w.waitForFunction(()=>typeof state!=='undefined'&&!!state?.nativeAvailable);
+ await w.evaluate(()=>{document.querySelector('#detail-content').innerHTML='<div style="height:3000px">Long source list</div>';document.querySelector('#details').showModal();document.querySelector('#detail-content').scrollTop=2000;});
+ await w.getByRole('button',{name:'Close title details'}).click();assert.equal(await w.locator('#details').evaluate(d=>d.open),false);
+ await app.evaluate(({dialog},file)=>dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]}),path.resolve('artifacts/flower.mp4'));
+ await w.locator('[data-page="local"]').click();await w.getByRole('button',{name:'+ Add videos',exact:true}).click();await w.getByRole('button',{name:'▶ Play',exact:true}).click();
+ await w.locator('#native-surface').waitFor();
+ for(let i=0;i<50;i++){if((await w.evaluate(()=>api['native-status']())).time>.2)break;await wait(100);}
+ await w.evaluate(()=>api['native-command']('pause'));
+ assert.equal((await w.evaluate(()=>api['native-status']())).active,true);
+ const parent=await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].getNativeWindowHandle().readBigUInt64LE().toString());
+ function tree(){return JSON.parse(execFileSync('powershell.exe',['-NoProfile','-File',path.resolve('tests/window-tree.ps1'),'-ParentHandle',parent],{encoding:'utf8'}));}
+ const nodes=tree();const surface=nodes.find(n=>execFileSync('powershell.exe',['-NoProfile','-Command',`(Get-Process -Id ${n.Pid}).ProcessName`],{encoding:'utf8'}).trim()==='mpv');
+ assert.ok(surface,'mpv must be a descendant of the app window');assert.equal(String(surface.Root),parent);assert.ok(surface.Visible);assert.ok(surface.Bounds.Right-surface.Bounds.Left>300);
+ const before=surface.Bounds.Right-surface.Bounds.Left;
+ const pausedBefore=(await w.evaluate(()=>api['native-status']())).paused;
+ execFileSync('powershell.exe',['-NoProfile','-File',path.resolve('tests/window-tree.ps1'),'-ParentHandle',parent,'-KeyWindow',String(surface.Handle),'-Click']);
+ await wait(150);assert.notEqual((await w.evaluate(()=>api['native-status']())).paused,pausedBefore,'clicking the native picture must toggle pause');
+ await w.evaluate(()=>api['native-command']('pause'));
+ await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1000,740));await wait(500);
+ const resized=tree().find(n=>n.Handle===surface.Handle);assert.ok(resized.Bounds.Right-resized.Bounds.Left<before,'video must resize with app');
+ await w.evaluate(()=>toggleNativeFullscreen());await wait(500);
+ assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isFullScreen()),true);
+ const fullscreen=tree().find(n=>n.Handle===surface.Handle);assert.equal(String(fullscreen.Root),parent);assert.ok(fullscreen.Bounds.Right-fullscreen.Bounds.Left>before);
+ await wait(3000);
+ const layout=await w.evaluate(()=>{const d=document.querySelector('#player-dialog'),r=document.querySelector('#native-surface').getBoundingClientRect();return {hidden:d.classList.contains('controls-hidden'),x:r.x,y:r.y,width:r.width,height:r.height,vw:innerWidth,vh:innerHeight,overflow:d.scrollHeight>d.clientHeight};});
+ assert.ok(layout.hidden,JSON.stringify(layout));assert.equal(layout.overflow,false);assert.equal(layout.x,0);assert.equal(layout.y,0);assert.equal(layout.width,layout.vw);assert.equal(layout.height,layout.vh);
+ execFileSync('powershell.exe',['-NoProfile','-File',path.resolve('tests/window-tree.ps1'),'-ParentHandle',parent,'-KeyWindow',String(surface.Handle)]);
+ await wait(500);assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isFullScreen()),false);
+ await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1.5));await wait(300);
+ assert.equal(await w.locator('#player-dialog').evaluate(d=>d.scrollHeight>d.clientHeight),false);
+ await w.keyboard.press('Escape');await wait(400);
+ assert.equal((await w.evaluate(()=>api['native-status']())).active,false);assert.ok(!tree().some(n=>n.Handle===surface.Handle));
+ console.log('PASS: video is a real child of the app, resizes, stays embedded in fullscreen, and is removed on close');
+}finally{if(app)await app.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

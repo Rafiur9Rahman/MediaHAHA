@@ -1,0 +1,20 @@
+{
+  "go": {
+    "filename": "go1.27.3.windows-amd64.zip",
+    "os": "windows",
+    "arch": "amd64",
+    "version": "go1.27.3",
+    "sha256": "f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff",
+    "size": 79010309,
+    "kind": "archive"
+  },
+  "mpv": {
+    "tag": "20261021",
+    "url": "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261021/mpv-x86_64-20261021-git-e471496c56.7z",
+    "digest": "sha256:4a355f3e89c83fabc730d33fb4e759dfec747806ed2287b61a90d1681b83e8d3"
+  },
+  "bitplay": {
+    "repository": "https://github.com/aculix/bitplay",
+    "commit": "bb366d5102085477b7270d7982e60712cc23fb41"
+  }
+}
