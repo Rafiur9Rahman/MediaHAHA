@@ -113,3 +113,5 @@ Further input recovery fix: the native host now restores mpv mouse input wheneve
 ## Mac continuation — 22 October 2026
 
 The native app now exists at `mobile/MediaHAHA.xcodeproj`. Read `mobile/README.md` for current setup, tested simulator milestones and remaining platform limits. The original handover above records the earlier Windows state. The Mac continuation uses SwiftUI/AVPlayer without a PC dependency, with live catalog/anime adapters and a limited direct-file offline path. Torrent playback, broad codecs and YouTube remain unresolved; the tested free providers returned torrent-only movie sources. No physical-device signing or distribution has been performed.
+
+On-video volume slider now uses a physical mouse bridge in the Windows video host, forwarding validated 0-300 volume values through Electron to mpv. The old Lua volume gesture path is disabled in embedded mode to avoid competing updates. Packaged regression checks confirm intermediate drag values and clicks to 75/225 percent after closing options and auto-hiding controls. This is Windows-specific; mobile should use native slider gestures.

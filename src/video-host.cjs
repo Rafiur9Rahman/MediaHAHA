@@ -11,7 +11,15 @@ class VideoHost {
   this.id=await new Promise((resolve,reject)=>{
    const timer=setTimeout(()=>{proc.kill();reject(new Error('Video surface did not start.'));},5000);
    let output='';const fail=e=>{clearTimeout(timer);reject(e);};proc.once('error',fail);proc.once('exit',()=>fail(new Error('Video surface closed.')));
-   proc.stdout.on('data',chunk=>{output+=chunk;if(/^\d+\r?\n/.test(output)){clearTimeout(timer);resolve(output.trim());}});
+   let ready=false;
+   proc.stdout.on('data',chunk=>{
+    output+=chunk;let end;
+    while((end=output.indexOf('\n'))>=0){const line=output.slice(0,end).trim();output=output.slice(end+1);
+     if(!ready&&/^\d+$/.test(line)){ready=true;clearTimeout(timer);resolve(line);continue;}
+     if(this.proc!==proc)continue;
+     try{const event=JSON.parse(line);if(Number.isInteger(event.volume)&&event.volume>=0&&event.volume<=300)this.onVolume?.(event.volume);}catch{}
+    }
+   });
   });
   return this.id;
  }

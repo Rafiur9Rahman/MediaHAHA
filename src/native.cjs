@@ -83,6 +83,7 @@ class NativePlayback{
   if(!this.socket)throw new Error('Could not connect to the native player.');
   let buffer='';this.socket.on('error',()=>{});this.socket.on('data',data=>{buffer+=data;let p;while((p=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,p);buffer=buffer.slice(p+1);try{this.event(JSON.parse(line));}catch{}}});
   for(const [i,name] of ['time-pos','duration','track-list','pause','demuxer-cache-state','mouse-pos','volume'].entries())this.command(['observe_property',i+1,name]).catch(()=>{});
+  if(windowId)await this.command(['script-message','embedded-native-volume','yes']);
   return true;
  }
  event(e){

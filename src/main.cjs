@@ -174,6 +174,7 @@ app.whenReady().then(() => {
   win = new BrowserWindow({ width: 1440, height: 940, minWidth: 900, minHeight: 650, backgroundColor: '#0b0d12', title: 'MediaHAHA', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   videoHost=new VideoHost(runtime,win);
+  videoHost.onVolume=value=>{native.command(['set_property','volume',value]).catch(()=>{});native.command(['script-message','embedded-show-controls']).catch(()=>{});};
   native.onAction=action=>{if(!win.isDestroyed())win.webContents.send('player-action',action);};
   win.webContents.on('before-input-event',(event,input)=>{
     if(input.type!=='keyDown')return;

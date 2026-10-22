@@ -3,7 +3,9 @@ local overlay = mp.create_osd_overlay('ass-events')
 local full, visible, starting = false, true, true
 local phase, hide, targets = 0, nil, {}
 local dragging=nil
+local nativeVolume=false
 local function dragTo(x)
+ if dragging=="volume" and nativeVolume then return end
  if dragging=="volume" then mp.commandv("set_property","volume",math.floor(math.max(0,math.min(300,(x-290)/120*300))))
  elseif dragging=="seek" then mp.commandv("seek",math.max(0,math.min(1,(x-52)/1176))*mp.get_property_number("duration",0),"absolute") end
 end
@@ -106,6 +108,8 @@ local function reveal()
  hide=mp.add_timeout(3,function() if not dragging then visible=false end;draw() end)
 end
 local function action(name) mp.commandv('script-message','app-'..name) end
+mp.register_script_message('embedded-show-controls',reveal)
+mp.register_script_message('embedded-native-volume',function(v) nativeVolume=v=='yes' end)
 mp.register_script_message('embedded-fullscreen',function(v) full=v=='yes';reveal() end)
 local function pointerMove()
  if dragging then local x=mouse();dragTo(x) end
@@ -124,6 +128,7 @@ mp.add_forced_key_binding('MBTN_LEFT','embedded-click',function(event)
  if not visible then reveal() end
  local x,y=mouse();local selected
  for _,b in ipairs(targets) do if x>=b.x and x<=b.x+b.w and y>=b.y and y<=b.y+b.h then selected=b.id;break end end
+ if selected=='volume' and nativeVolume then reveal();return end
  if kind=='down' and (selected=='volume' or selected=='seek') then dragging=selected;dragTo(x);reveal();return end
  if selected=='seek' then mp.commandv('seek',math.max(0,math.min(1,(x-52)/1176))*mp.get_property_number('duration',0),'absolute')
  elseif selected=='rewind' then mp.commandv('seek',-10)

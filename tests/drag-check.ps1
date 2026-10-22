@@ -1,4 +1,4 @@
-param([long]$ParentHandle,[switch]$Volume,[switch]$RecoverInput)
+param([long]$ParentHandle,[switch]$Volume,[switch]$RecoverInput,[int]$ClickVolume=-1)
 Add-Type @'
 using System;using System.Text;using System.Runtime.InteropServices;
 public class DragCheck {
@@ -23,9 +23,10 @@ $before=New-Object DragCheck+Rect
 [void][DragCheck]::GetWindowRect($target,[ref]$before)
 $x=[int](($before.Left+$before.Right)/2);$y=[int](($before.Top+$before.Bottom)/2)
 if($Volume){$scale=($before.Right-$before.Left)/1280;$x=[int]($before.Left+300*$scale);$y=[int]($before.Bottom-64*$scale)}
+if($ClickVolume -ge 0){$scale=($before.Right-$before.Left)/1280;$x=[int]($before.Left+(290+$ClickVolume/300*120)*$scale);$y=[int]($before.Bottom-64*$scale)}
 [void][DragCheck]::SetCursorPos($x,$y)
 [DragCheck]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
-try {for($i=1;$i -le 15;$i++){if($Volume){[void][DragCheck]::SetCursorPos([int]($x+$i*110*$scale/15),$y)}else{[void][DragCheck]::SetCursorPos(($x+$i*6),($y+$i*3))};Start-Sleep -Milliseconds 20}} finally {[DragCheck]::mouse_event(4,0,0,0,[UIntPtr]::Zero)}
+try {if($ClickVolume -ge 0){Start-Sleep -Milliseconds 150}else{for($i=1;$i -le 15;$i++){if($Volume){[void][DragCheck]::SetCursorPos([int]($x+$i*110*$scale/15),$y)}else{[void][DragCheck]::SetCursorPos(($x+$i*6),($y+$i*3))};Start-Sleep -Milliseconds 20}}} finally {[DragCheck]::mouse_event(4,0,0,0,[UIntPtr]::Zero)}
 Start-Sleep -Milliseconds 250
 $after=New-Object DragCheck+Rect
 [void][DragCheck]::GetWindowRect($target,[ref]$after)
