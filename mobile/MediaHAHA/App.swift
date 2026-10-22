@@ -4,6 +4,7 @@ let lime = Color(red: 0.76, green: 0.96, blue: 0.25)
 @main struct MediaHAHAApp: App {
     @StateObject private var library = Library()
     @StateObject private var downloads = Downloads()
+    init() { TorrentCache.cleanAbandonedSessions() }
     var body: some Scene { WindowGroup { BrowseView().environmentObject(library).environmentObject(downloads).tint(lime).preferredColorScheme(.dark) } }
 }
 struct BrowseView: View {
@@ -24,18 +25,20 @@ struct BrowseView: View {
                 Label("Anime", systemImage: "sparkles").tag("anime")
                 Label("Watchlist", systemImage: "bookmark").tag("saved")
                 Label("Downloads", systemImage: "arrow.down.circle").tag("downloads")
+                Label("About", systemImage: "info.circle").tag("about")
+                Label("Torrent Lab", systemImage: "network").tag("torrentlab")
                 Label("Playback Lab", systemImage: "play.rectangle").tag("sample")
             }.navigationTitle("MediaHAHA")
         } detail: {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
-                        if section == "downloads" { DownloadsView() } else {
+                        if section == "downloads" { DownloadsView() } else if section == "torrentlab" { TorrentLabView() } else if section == "about" { AboutView() } else {
                         Text("YOUR NEXT GREAT WATCH").font(.caption.weight(.bold)).foregroundStyle(lime)
                         Text(heading).font(.largeTitle.bold())
                         if loading { ProgressView("Loading catalog…").frame(maxWidth: .infinity) }
                         if let error { ContentUnavailableView { Label("Catalog unavailable", systemImage: "wifi.exclamationmark") } description: { Text(error) } actions: { Button("Try again") { Task { await load() } } } }
-                        if section == "anime" { Text("Availability checks the first episode for the selected source and Sub/Dub lane. Torrent releases need a future native engine.").font(.footnote).foregroundStyle(.secondary) }
+                        if section == "anime" { Text("Availability checks the first episode for the selected source and Sub/Dub lane. Available releases use on-device torrent playback.").font(.footnote).foregroundStyle(.secondary) }
                         if !loading && error == nil && displayed.isEmpty { Text("No titles found.").foregroundStyle(.secondary) }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 145, maximum: 220))], spacing: 22) {
                             ForEach(displayed) { title in
@@ -84,6 +87,7 @@ struct DetailView: View {
     var effectiveProvider: Provider { Provider.choices.first { $0.id == title.animeProvider } ?? provider }
     var effectiveMode: String { title.animeMode ?? mode }
     @State private var playback: PlaybackRequest?
+    @State private var torrentPlayback: TorrentPlaybackRequest?
     @State private var error: String?
     @State private var loading = false
     var episodes: [Episode] { detail?.videos ?? [] }
@@ -106,10 +110,11 @@ struct DetailView: View {
                     }
                 }
                 Button { sourceTask = Task { await play() } } label: { Label(resolving ? "Finding sources…" : "Play", systemImage: "play.fill").frame(maxWidth: .infinity).padding(8) }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(loading || resolving || (title.type == "series" && selectedEpisode == nil))
-                if title.id != "sample" { Text("HTTPS sources are passed to the native player after Play. Torrent-only and unsupported codec sources cannot play yet. No sample is substituted.").font(.footnote).foregroundStyle(.secondary) }
+                if title.id != "sample" { Text("Playback starts after Play. Torrent sources buffer on this device; startup depends on peers and available storage.").font(.footnote).foregroundStyle(.secondary) }
             }.padding(24).frame(maxWidth: 800, alignment: .leading).frame(maxWidth: .infinity)
         }.navigationTitle("Details").task { await load() }.onDisappear { sourceTask?.cancel() }
             .fullScreenCover(item: $playback) { request in PlayerScreen(request: request).environmentObject(library) }
+            .fullScreenCover(item: $torrentPlayback) { TorrentPlayerScreen(request: $0).environmentObject(library) }
     }
     func load() async {
         loading = true; error = nil
@@ -134,12 +139,21 @@ struct DetailView: View {
             }
             if Task.isCancelled { return }
             if title.anime == true { candidates = candidates.filter { ProviderAPI.matches($0, mode: effectiveMode) } }
-            let urls = Array(NSOrderedSet(array: candidates.compactMap(ProviderAPI.playableURL))) as? [URL] ?? []
-            guard !urls.isEmpty else {
-                error = candidates.contains { $0.infoHash != nil } ? "This source returned torrent releases. Native torrent playback is not implemented yet." : failures == providers.count ? "Providers could not be reached. Try again later." : "No compatible HTTPS source was returned for this selection."
-                return
-            }
-            playback = PlaybackRequest(title: title.name, episodes: [], episodeID: id, sources: urls)
+            let supported = candidates.filter(TorrentInput.isSupported)
+            guard !supported.isEmpty else { error = failures == providers.count ? "Providers could not be reached. Try again later." : "No supported source was returned for this selection."; return }
+            let nextTitle = title, nextProvider = effectiveProvider, nextMode = effectiveMode
+            torrentPlayback = TorrentPlaybackRequest(title: title.name, streams: supported, episodeID: id, episodes: episodes, resolveNext: { episode in
+                var results: [Stream] = []
+                for source in nextTitle.anime == true ? [nextProvider] : Provider.choices {
+                    try Task.checkCancellation()
+                    do {
+                        let response = try await ProviderAPI.streams(type: nextTitle.type, id: nextTitle.anime == true ? ProviderAPI.normalized(episode.id) : episode.id, provider: source)
+                        results += nextTitle.anime == true ? response.filter { ProviderAPI.matches($0, mode: nextMode) } : response
+                    } catch { if Task.isCancelled { throw CancellationError() } }
+                }
+                guard !results.isEmpty else { throw URLError(.resourceUnavailable) }
+                return results
+            })
         }
     }
 }
@@ -180,5 +194,25 @@ struct OfflineDetailView: View {
             Text("Saved on this device").foregroundStyle(.secondary)
             Button("Play") { playback = PlaybackRequest(title: movie.title, episodes: [], episodeID: movie.id.uuidString, sources: [downloads.url(for: movie)]) }.buttonStyle(.borderedProminent).foregroundStyle(.black)
         }.padding().navigationTitle("Details").fullScreenCover(item: $playback) { PlayerScreen(request: $0) }
+    }
+}
+
+struct AboutView: View {
+    private var licenses: String {
+        let names = ["Go-BSD", "anacrolix-torrent-MPL-2.0", "MobileVLCKit-LGPL-2.1", "Go-dependency-notices"]
+        return names.compactMap { name in
+            guard let url = Bundle.main.url(forResource: name, withExtension: "txt", subdirectory: "Licenses"), let content = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+            return name + "\n\n" + content
+        }.joined(separator: "\n\n────────────────────\n\n")
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            Text("MediaHAHA").font(.largeTitle.bold())
+            Text("Independent playback on iPad and iPhone").foregroundStyle(.secondary)
+            Text("Torrent playback uses the embedded anacrolix/torrent engine and VideoLAN’s MobileVLCKit. No desktop companion or paid debrid service is required.")
+            NavigationLink("Open source licenses") { ScrollView { Text(licenses).font(.system(.footnote, design: .monospaced)).textSelection(.enabled).padding(24) }.navigationTitle("Licenses") }
+            Link("Torrent engine source · MPL-2.0", destination: URL(string: "https://github.com/anacrolix/torrent/tree/v1.61.0")!)
+            Link("VideoLAN player source · LGPL-2.1", destination: URL(string: "https://code.videolan.org/videolan/VLCKit/-/tree/319ed2c0")!)
+        }.padding(24)
     }
 }

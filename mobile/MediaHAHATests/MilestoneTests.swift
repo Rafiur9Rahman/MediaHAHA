@@ -1,6 +1,7 @@
 import XCTest
 import AVFoundation
 import AVKit
+import MobileVLCKit
 @testable import MediaHAHA
 
 @MainActor final class MilestoneTests: XCTestCase {
@@ -8,6 +9,127 @@ import AVKit
         let until = Date().addingTimeInterval(timeout)
         while !condition() && Date() < until { try await Task.sleep(for: .milliseconds(250)) }
         XCTAssertTrue(condition(), description)
+    }
+    func testMKVTorrentVideoAudioAndSubtitles() async throws {
+        let (data, _) = try await URLSession.shared.data(from: URL(string: "https://samples.ffmpeg.org/Matroska/multiple_tracks.mkv")!)
+        let fixture = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mkv")
+        try data.write(to: fixture); defer { try? FileManager.default.removeItem(at: fixture) }
+        let library = Library(); library.record("mkv-torrent-test", time: 0)
+        let request = TorrentPlaybackRequest(title: "MKV tracks", streams: [Stream(url: "https://example.invalid/fixture.mkv", fileIdx: 0)], episodeID: "mkv-torrent-test")
+        let session = TorrentPlaybackSession(request: request, library: library, verificationFile: fixture)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene); let controller = UIViewController()
+        window.rootViewController = controller; window.makeKeyAndVisible(); session.player.drawable = controller.view
+        defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
+        try await waitUntil("Torrent MKV decodes and exposes multiple tracks", timeout: 45, condition: { session.position > 1 && session.player.hasVideoOut && session.audioTracks.filter { $0.id >= 0 }.count >= 2 && session.subtitleTracks.filter { $0.id >= 0 }.count >= 2 })
+        XCTAssertGreaterThan(session.snapshot?.peerBytes ?? 0, 0)
+        let audio = try XCTUnwrap(session.audioTracks.first { $0.id >= 0 && $0.id != session.player.currentAudioTrackIndex })
+        session.player.currentAudioTrackIndex = audio.id
+        try await waitUntil("Audio selection changes", condition: { session.player.currentAudioTrackIndex == audio.id })
+        let sub = try XCTUnwrap(session.subtitleTracks.first { $0.id >= 0 })
+        session.player.currentVideoSubTitleIndex = sub.id
+        try await waitUntil("Subtitle selection changes", condition: { session.player.currentVideoSubTitleIndex == sub.id })
+        session.player.currentVideoSubTitleIndex = -1
+        try await waitUntil("Subtitles can be disabled", condition: { session.player.currentVideoSubTitleIndex == -1 })
+    }
+    func testNativeCatalogAutoNextResolvesEpisode() async throws {
+        let library = Library(); library.record("auto:1", time: 0); library.record("auto:2", time: 0)
+        let clip = Stream(url: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4")
+        let episodes = [Episode(id: "auto:1", title: "One", season: 1, episode: 1), Episode(id: "auto:2", title: "Two", season: 1, episode: 2)]
+        var resolved: [String] = []
+        let request = TorrentPlaybackRequest(title: "Auto next", streams: [clip], episodeID: "auto:1", episodes: episodes, resolveNext: { episode in resolved.append(episode.id); return [clip] })
+        let session = TorrentPlaybackSession(request: request, library: library)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene); let controller = UIViewController()
+        window.rootViewController = controller; window.makeKeyAndVisible(); session.player.drawable = controller.view
+        defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
+        try await waitUntil("Natural end starts next-episode countdown", timeout: 20, condition: { session.countdown != nil })
+        XCTAssertEqual(session.countdown, 10)
+        try await waitUntil("Countdown resolves the actual next episode", timeout: 16, condition: { session.episodeID == "auto:2" })
+        XCTAssertEqual(resolved, ["auto:2"])
+    }
+    func testPublicMagnetOnlyPlayback() async throws {
+        let library = Library(); library.record("public-magnet-test", time: 0)
+        let stream = Stream(name: "Open movie", infoHash: "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c", sources: ["tracker:udp://tracker.opentrackr.org:1337/announce"])
+        let session = TorrentPlaybackSession(request: TorrentPlaybackRequest(title: "Magnet-only open movie", streams: [stream], episodeID: "public-magnet-test"), library: library)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene); let controller = UIViewController()
+        window.rootViewController = controller; window.makeKeyAndVisible(); session.player.drawable = controller.view
+        defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
+        try await waitUntil("Info-hash-only source discovers metadata and plays from peers", timeout: 115, condition: { session.position > 1 && session.player.hasVideoOut })
+        XCTAssertNil(session.error)
+        XCTAssertFalse(session.loading)
+        XCTAssertGreaterThan(session.snapshot?.peerBytes ?? 0, 0)
+    }
+    func testNativeCountdownCancelAndPlayNow() async throws {
+        let library = Library(); library.record("cancel:1", time: 0); library.record("cancel:2", time: 0)
+        let clip = Stream(url: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4")
+        let episodes = [Episode(id: "cancel:1", title: "One", season: 1, episode: 1), Episode(id: "cancel:2", title: "Two", season: 1, episode: 2)]
+        var resolved: [String] = []
+        let request = TorrentPlaybackRequest(title: "Cancel next", streams: [clip], episodeID: "cancel:1", episodes: episodes, resolveNext: { episode in resolved.append(episode.id); return [clip] })
+        let session = TorrentPlaybackSession(request: request, library: library)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene); let controller = UIViewController()
+        window.rootViewController = controller; window.makeKeyAndVisible(); session.player.drawable = controller.view
+        defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
+        try await waitUntil("Natural completion starts countdown", timeout: 20, condition: { session.countdown != nil })
+        session.cancelNext()
+        try await Task.sleep(for: .seconds(11))
+        XCTAssertEqual(session.episodeID, "cancel:1"); XCTAssertTrue(resolved.isEmpty)
+        session.playNext()
+        try await waitUntil("Play now resolves without waiting again", timeout: 5, condition: { session.episodeID == "cancel:2" })
+        XCTAssertEqual(resolved, ["cancel:2"])
+    }
+    func testTorrentFileRouting() {
+        let files = [TorrentFile(index: 0, name: "Season/episode1.mkv", length: 10), TorrentFile(index: 1, name: "Season/episode2.mkv", length: 20)]
+        XCTAssertNil(TorrentInput.preferredFile(files, source: Stream(infoHash: String(repeating: "a", count: 40))))
+        XCTAssertEqual(TorrentInput.preferredFile(files, source: Stream(fileIdx: 1))?.index, 1)
+        XCTAssertNil(TorrentInput.preferredFile(files, source: Stream(fileIdx: 99)))
+        XCTAssertNil(TorrentInput.magnet(Stream(infoHash: "invalid")))
+        let sorted = TorrentInput.ranked([Stream(name: "4K", infoHash: String(repeating: "b", count: 40)), Stream(name: "1080p", infoHash: String(repeating: "a", count: 40)), Stream(name: "duplicate", infoHash: String(repeating: "a", count: 40))])
+        XCTAssertEqual(sorted.count, 2); XCTAssertEqual(sorted.first?.name, "1080p")
+        XCTAssertTrue(TorrentInput.magnet(Stream(infoHash: String(repeating: "a", count: 40)))?.contains("urn:btih:") == true)
+    }
+    func testTorrentNativePeerPlaybackPauseSeekCleanup() async throws {
+        let (data, _) = try await URLSession.shared.data(from: URL(string: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4")!)
+        let fixture = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+        try data.write(to: fixture)
+        defer { try? FileManager.default.removeItem(at: fixture) }
+        let library = Library(); library.record("native-torrent-test", time: 0)
+        let request = TorrentPlaybackRequest(title: "TCP fixture", streams: [Stream(url: "https://example.invalid/fixture.mp4", fileIdx: 0)], episodeID: "native-torrent-test")
+        let session = TorrentPlaybackSession(request: request, library: library, verificationFile: fixture)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene); let controller = UIViewController()
+        window.rootViewController = controller; window.makeKeyAndVisible(); session.player.drawable = controller.view
+        defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
+        try await waitUntil("Actual peer-fetched video decodes on iPad", timeout: 40, condition: { session.position > 0.5 && session.player.hasVideoOut })
+        XCTAssertGreaterThan(session.snapshot?.peerBytes ?? 0, 0)
+        XCTAssertGreaterThan(session.snapshot?.pieces ?? 0, 0)
+        let folder = try XCTUnwrap(session.cacheDirectory)
+        session.togglePause()
+        let pausedAt = session.position
+        try await Task.sleep(for: .seconds(38))
+        XCTAssertNil(session.error)
+        XCTAssertEqual(session.sourceNumber, 1)
+        XCTAssertEqual(session.position, pausedAt, accuracy: 0.6)
+        session.seek(2); session.togglePause()
+        try await waitUntil("Seek resumes from a requested torrent range", condition: { session.position >= 2.2 })
+        session.stop()
+        try await waitUntil("Closing torrent playback deletes its cache", condition: { !FileManager.default.fileExists(atPath: folder.path) })
+    }
+    func testPublicOpenMovieTorrentPlayback() async throws {
+        let library = Library(); library.record("public-torrent-test", time: 0)
+        let request = TorrentPlaybackRequest(title: "Public Big Buck Bunny", streams: [Stream(url: "https://example.invalid/missing-video.mp4"), Stream(url: "https://webtorrent.io/torrents/big-buck-bunny.torrent")], episodeID: "public-torrent-test")
+        let session = TorrentPlaybackSession(request: request, library: library)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene); let controller = UIViewController()
+        window.rootViewController = controller; window.makeKeyAndVisible(); session.player.drawable = controller.view
+        defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
+        try await waitUntil("Public torrent yields real decoded video", timeout: 115, condition: { session.position > 1 && session.player.hasVideoOut })
+        XCTAssertNil(session.error)
+        XCTAssertGreaterThan(session.snapshot?.pieces ?? 0, 0)
+        XCTAssertEqual(session.sourceNumber, 2, "Failed native source must fall back to the public torrent")
+        print("Public torrent verified pieces: \(session.snapshot?.pieces ?? 0), TCP peer bytes: \(session.snapshot?.peerBytes ?? 0)")
     }
     func testLiveAnimeSourceScope() async throws {
         let titles = try await ProviderAPI.anime(search: "", provider: Provider.choices[0], mode: "sub")

@@ -38,3 +38,5 @@ mobile/**/xcuserdata/
 *.ipa
 *.mobileprovision
 *.p12
+mobile/Vendor/
+mobile/TorrentEngine/*.xcframework/

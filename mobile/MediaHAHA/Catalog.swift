@@ -28,6 +28,8 @@ struct Stream: Decodable {
     var title: String?
     var url: String?
     var infoHash: String?
+    var fileIdx: Int?
+    var sources: [String]?
     var description: String?
     var behaviorHints: StreamHints?
 }

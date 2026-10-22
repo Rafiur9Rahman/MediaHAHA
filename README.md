@@ -1,6 +1,6 @@
 # MediaHAHA
 
-A Windows desktop media app built with Electron, JavaScript, mpv and BitPlay. This repository contains the desktop source and an independent native iPhone/iPad app under [`mobile/`](mobile/README.md). The mobile simulator milestone supports real sample playback and early catalog/provider integration; it does not yet have desktop feature parity.
+A Windows desktop media app built with Electron, JavaScript, mpv and BitPlay. This repository contains the desktop source and an independent native iPhone/iPad app under [`mobile/`](mobile/README.md). The iPad-first mobile milestone supports on-device torrent playback, tested MKV playback and catalog/provider integration without a PC or paid debrid subscription. It does not yet have full desktop feature parity.
 
 **Continuing on the Mac? Read [MAC_HANDOFF.md](MAC_HANDOFF.md)** for the project history, implemented features, user preferences, validation, known limitations and next steps for the independent iPhone/iPad app.
 
@@ -72,7 +72,7 @@ BitPlay listens on loopback with a new authentication secret per session. Torren
 
 ## iPhone / iPad direction
 
-The intended mobile app must work independently of a PC. The desktop EXE, Electron integration, Go child-window host and Windows helper binaries cannot run on iOS. A separate mobile shell/player, iOS-compatible networking and torrent components, and a replacement for the Windows YouTube runtime are needed. The provider adapters, UI design and behavioral tests here are useful reference material. The initial SwiftUI/AVPlayer project now builds for Simulator; see [mobile setup, validation and limits](mobile/README.md). Personal-device signing remains unconfigured.
+The intended mobile app must work independently of a PC. The desktop EXE, Electron integration, Go child-window host and Windows helper binaries cannot run on iOS. The separate SwiftUI app now embeds a native torrent engine and MobileVLCKit player. The Windows YouTube runtime still needs an independent replacement. The provider adapters, UI design and behavioral tests here are useful reference material. The initial SwiftUI/AVPlayer project now builds for Simulator; see [mobile setup, validation and limits](mobile/README.md). Personal-device signing remains unconfigured.
 
 ## Third-party components
 
