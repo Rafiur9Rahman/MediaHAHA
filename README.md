@@ -2,6 +2,8 @@
 
 A Windows desktop media app built with Electron, JavaScript, mpv and BitPlay. This repository contains the current desktop source; an independent iPhone/iPad version is planned but has not been implemented.
 
+**Continuing on the Mac? Read [MAC_HANDOFF.md](MAC_HANDOFF.md)** for the project history, implemented features, user preferences, validation, known limitations and next steps for the independent iPhone/iPad app.
+
 ## Features
 
 - Movies and TV discovery, watchlists and locally saved viewing progress.

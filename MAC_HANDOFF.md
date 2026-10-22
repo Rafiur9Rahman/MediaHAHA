@@ -1,0 +1,108 @@
+# MediaHAHA — handover for continuing on the Mac
+
+Updated: 22 October 2026.
+
+## Start here
+
+This is the handover from the Windows development chat. The user now has a MacBook Air M4 with the latest macOS and reports installing the development tools discussed (Xcode and Codex). Verify the installed tools and versions on the Mac before building.
+
+Private repository: https://github.com/Rafiur9Rahman/MediaHAHA
+
+The next objective is an **independent iPhone/iPad app**. It must work without the Windows PC running. The existing app is a working Windows desktop implementation, not an iOS project. No iOS source, Xcode project, signing configuration, simulator build or device build has been created yet.
+
+Open a local clone of this repository as a project in Codex on the Mac. Ask Codex to read this file and README.md first. Continue in that checkout; do not assume access to the previous chat or Windows files.
+
+Suggested first message:
+
+> Read MAC_HANDOFF.md and README.md. Continue MediaHAHA as an independent iPhone/iPad app on this Mac. Inspect the existing implementation, then begin the iOS project, preserving the explicit-Play behavior, anime Sub/Dub distinction and design direction. Establish simulator playback first and identify which provider features need native replacements. Keep the Windows app working. Music was deliberately removed; do not add it back.
+
+## What the user wants
+
+- One app for movies, television, anime and a YouTube tab.
+- Free sources; the user has no Real-Debrid, TorBox or similar subscription.
+- Clicking a title opens details, not playback. Playback starts only after pressing Play.
+- After Play, try the first recommended source; if it fails or keeps buffering, automatically move to the next source. Avoid endless retries.
+- A polished dark cinema interface with lime accents, consistent browsing/details/episode/player styling, inspired by Infuse.
+- Reliable embedded playback: fullscreen, click to pause, visible loading feedback, and a clear way back to browsing. Clicking outside the details popup dismisses it.
+- Anime browsing scoped to a source selected at the top right, with distinct Sub/Dub choices; episode lists should be directly accessible.
+- Next-episode countdown with Play now and Cancel autoplay.
+- Sound boost up to 300% on desktop. Assess feasibility and clipping protection separately for iOS.
+- Optional movie downloads and offline playback.
+- **No music feature.** A local music player was briefly implemented, then fully removed at the user's request. Do not implement the later suggested music services or other unapproved feature ideas.
+
+## Implemented Windows features
+
+- Electron app with Cinemeta movie/TV browsing, details, recommendations, episode lists, watchlists and local viewing progress.
+- Provider-based streams including Torrentio/Pipe; anime catalog lookup and source-specific release checks with Sub/Dub filtering. Availability is checked against an initial episode and may differ for later episodes.
+- Embedded mpv playback using a Windows child-window host; local MKV and other media, direct URLs and BitPlay torrent playback.
+- Custom Lua player controls, buffering/loading UI, fullscreen/F11 synchronization, play/pause, seeking, audio/subtitle selection and volume up to 300%.
+- Source fallback after explicit Play: startup/stall timers, one pass over candidates, cancellation when leaving playback. User pause and torrent-file selection should not trigger fallback.
+- Ten-second next-episode countdown with immediate play or cancellation.
+- YouTube search/direct links resolved by yt-dlp and a bundled Node runtime, played by mpv. Video and audio can be separate streams. This does not remove creator sponsorships and is dependent on upstream extractor compatibility.
+- Downloads next to sources; progress, cancellation, errors and completed-file reveal. Completed files enter Local library.
+- Download support: direct HTTP video files and torrents identifying a specific video. Maximum two concurrent jobs, independent torrent engines, no overwriting existing files, cleanup of partial files after cancellation/failure.
+- Download limitations: app must remain open; no resume across restarts; no HLS/DASH playlist downloads; multi-video torrents require a source identifying the file. A live external torrent download has not been comprehensively validated in the new download feature.
+- Music UI, playback, handlers, styling and tests have been removed. A startup migration deletes old music-library metadata only, never original audio files.
+
+## Code map
+
+| Location | Purpose |
+|---|---|
+| `src/main.cjs` / `src/preload.cjs` | Electron lifecycle, IPC validation, app state, file access and playback coordination |
+| `src/renderer.js` | Browsing, title details, episodes, source selection, playback/retry behavior |
+| `src/discovery.js` | Anime/YouTube views and next-episode behavior |
+| `src/index.html`, `src/styles.css`, `src/cinema.css` | Desktop layout and visual design |
+| `src/core.cjs`, `src/providers.json` | Catalog/addon helpers and provider definitions |
+| `src/anime.cjs` | Anime catalog and selected-provider Sub/Dub filtering |
+| `src/youtube.cjs` | YouTube search and yt-dlp resolution |
+| `src/native.cjs`, `src/video-host.cjs` | mpv/BitPlay lifecycle, native IPC and Windows embedding |
+| `runtime/embedded-controls.lua` | Custom player overlay and mouse/keyboard actions |
+| `src/library.js`, `src/library-main.cjs`, `src/downloads.cjs` | Downloads UI, jobs and streaming file transfer; no music remains |
+| `runtime/bitplay-source/` | Modified Go BitPlay source and module files |
+| `scripts/` | Windows helper builds, runtime download and packaging |
+| `tests/` | Unit, Electron UI, native playback and live-service checks |
+
+## Tests and evidence
+
+Latest removal build passed six core/download tests and a packaged UI check confirming no Music tab/player, removal of old music metadata and working Downloads navigation.
+
+Earlier desktop validation covered explicit Play, source retry, actual mouse pause/fullscreen/Back actions, sound boost presets, anime source/Dub routing, countdown cancellation and auto-next, and playback cancellation. Packaged YouTube playback was verified using Blender's Spring open movie, including separate video/audio tracks. These are historical checks, not a guarantee that external providers still work today.
+
+Useful checks:
+
+```sh
+npm ci
+npm test
+node --test tests/discovery.test.cjs tests/downloads.test.cjs
+```
+
+Native/UI tests may require Windows and its optional binaries. Read each test's prerequisites. `npm run package` currently produces **Windows x64 only**; it does not build a Mac or iOS app.
+
+## Mobile implementation direction
+
+SwiftUI with a native player is the proposed direction, not an existing implementation or an irreversible technology choice. Evaluate AVPlayer for supported HTTP/HLS streams and a maintained iOS media engine such as VLCKit for broader container/codec support. Verify current compatibility, licensing and integration instructions before choosing dependencies.
+
+Reuse domain behavior and provider knowledge, rather than expecting Electron or Windows executables to run on iOS. Specifically:
+
+1. Create an iOS/iPadOS project with adaptive browsing, title/episode sheets and explicit Play.
+2. Establish playback with a known accessible sample, loading/error states, pause/seek/fullscreen, return navigation and saved progress. Test on simulator and then the user's device.
+3. Port catalog/provider adapters and anime source/Sub/Dub handling. Validate actual responses; never substitute fake working playback.
+4. Assess broad-codec and torrent support as separate native work. The Go HWND host, mpv.exe and BitPlay.exe cannot be reused as executables on iOS. Do not silently turn the app into a PC-dependent client.
+5. Replace the Windows yt-dlp/Node process approach with an iOS-compatible design; this remains unresolved. Do not promise feature parity before validating it.
+6. Implement downloads within the iOS sandbox and document foreground/background limitations. Desktop download code is a behavioral reference, not an iOS background-download implementation.
+
+The user's initial distribution route is personal device installation through Xcode. They discussed free signing (seven days) and paid membership (approximately £79/year), but **have not confirmed purchasing membership**. Direct Xcode installation does not need App Review. TestFlight sharing was discussed, not authorized for deployment; it needs paid membership and external beta review. Verify current Apple requirements if advising or configuring distribution.
+
+## Repository and private data
+
+- Repo is private and uses branch `main`.
+- Windows implementation commits: `2b43423` initial upload, `b6b50a7` music/downloads, `8b65237` music removal. This handover follows those commits.
+- Generated EXEs, DLLs, runtime binaries, downloads, screenshots, test profiles and `node_modules` are excluded. Follow README.md to rebuild Windows helpers if needed.
+- User watchlists/history/configured addon URLs and local paths are stored locally in Electron user data, normally `%APPDATA%/mediahaha/library.json`, and were not uploaded.
+- Preserve private-repository visibility. Do not commit credentials, cookies, account tokens or personal media.
+- The Windows root launcher is `D:\Programs\MediaHAHA\MediaHAHA.exe`, pointing at the packaged release folder. Neither that path nor its generated files will exist on the Mac clone.
+- Third-party components retain their own licenses; see runtime/THIRD-PARTY.md.
+
+## Immediate next step on the Mac
+
+Check Xcode/toolchain availability, inspect the repository, and establish the first iOS simulator build in a separate mobile directory while retaining the desktop code. The first milestone should demonstrate browsing/detail navigation and real sample playback, with unresolved provider/torrent/YouTube work explicitly tracked.
