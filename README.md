@@ -75,3 +75,11 @@ The intended mobile app must work independently of a PC. The desktop EXE, Electr
 ## Third-party components
 
 See `runtime/THIRD-PARTY.md` and the bundled license files. Electron, hls.js, mpv, BitPlay, Node.js and yt-dlp retain their respective licenses. Catalogs and providers are independent services.
+
+## Music and offline downloads
+
+Music imports local MP3, M4A, AAC, FLAC, WAV, Ogg, Opus and WebM audio (codec support depends on Electron). A persistent dock offers play/pause, seeking, volume, previous/next, shuffle and repeat-track. Starting video pauses music. The music library is saved in the local user profile; source audio files are not copied.
+
+Choose source on a movie, then Download beside the desired source. Direct HTTP video files and torrents identifying one video are supported. Choose a new destination filename. Downloads shows byte progress, cancellation and errors; completed files are added to Local library. Two downloads may run at once, with independent torrent engines. Keep the app open until completion. Interrupted downloads must be started again; resume across restarts and HLS/DASH playlist downloads are not implemented. Multi-video torrents need a source with a specific file index or filename. Temporary partial files are removed after cancellation/failure; files are never overwritten.
+
+Checks: `node --test tests/downloads.test.cjs` and `node tests/music.cjs` (or add `--packaged`).

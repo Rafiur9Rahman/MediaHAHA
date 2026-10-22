@@ -13,7 +13,7 @@ function revealControls(){if(!nativeMode)return;const d=$('#player-dialog');d.cl
 function clearNativeLayout(){cancelAnimationFrame(nativeLayoutFrame);clearTimeout(controlsTimer);$('#player-dialog').classList.remove('native-fullscreen','controls-hidden','native-active','video-ready');}
 async function toggleNativeFullscreen(){const full=await api['native-fullscreen']();$('#player-dialog').classList.toggle('native-fullscreen',full);const b=$('#native-fullscreen');if(b)b.textContent=full?'Exit fullscreen':'Fullscreen';revealControls();}
 
-const labels = { youtube:'YouTube', home:'Explore', movie:'Movies', series:'TV shows', anime:'Anime', watchlist:'Your watchlist', history:'Continue watching', local:'Local library', addons:'Addons & sources' };
+const labels = { music:'Music', downloads:'Downloads', youtube:'YouTube', home:'Explore', movie:'Movies', series:'TV shows', anime:'Anime', watchlist:'Your watchlist', history:'Continue watching', local:'Local library', addons:'Addons & sources' };
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function button(text, cls, action) { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', action); return b; }
 function safeImage(url) { try { return ['https:', 'http:'].includes(new URL(url).protocol) ? url : ''; } catch { return ''; } }
@@ -56,6 +56,8 @@ async function render() {
     state=await api.state(); if(token!==generation)return;
     if(page==='anime'){await renderAnimeLibrary(host,token);return;}
     if(page==='youtube'){await renderYouTube(host,token);return;}
+    if(page==='music'){renderMusic(host);return;}
+    if(page==='downloads'){renderDownloads(host);return;}
     if(page==='addons'){renderAddons(host);return;}
     if(page==='local'){renderLocal(host);return;}
     if(page==='watchlist'){host.replaceChildren(heading('Your watchlist','A little something for later.'));const items=state.watchlist.filter(m=>m.name.toLowerCase().includes(query.toLowerCase()));host.append(items.length?grid(items):empty('Your next favourites live here','Save a title from its detail page to find it here.',button('Explore titles','primary',()=>navigate('home'))));return;}
@@ -152,7 +154,7 @@ async function findStreams(item,id,episode,autoplay=true){
   const host=$('#sources');if(!host)return;const token=++streamGeneration;const detailToken=detailGeneration;host.replaceChildren(loading('Checking connected sources…'));
   try{const result=await api.streams(item.type,id,isAnime(item)?animeAudio:undefined,item.animeProvider);if(token!==streamGeneration||detailToken!==detailGeneration)return;host.replaceChildren(heading(episode?`Episode ${episode.episode??''} · Available sources`:'Available sources'));
     if(!result.streams.length){host.append(empty(result.providers?'No streams returned':'Connect a playback source',result.providers?'Your providers do not have a stream for this title, or are temporarily unavailable.':'Add a Stremio-compatible streaming addon in Addons & sources to watch this title.',button('Manage sources','primary',()=>{$('#details').close();navigate('addons');})));}
-    const list=el('div','source-list');result.streams.forEach(s=>{const torrent=/^[a-f\d]{40}$/i.test(s.infoHash||'');const supported=(!!s.url&&/^https?:\/\//i.test(s.url)&&(!s.behaviorHints?.proxyHeaders||state.nativeAvailable))||(torrent&&state.nativeAvailable);const external=!!s.externalUrl&&/^https?:\/\//i.test(s.externalUrl);const b=button('','source',()=>external&&!supported?api.external(s.externalUrl).catch(e=>toast(e.message)):startPlayer(item,s,id,episode));const copy=el('div');copy.append(el('strong','',s.name||s.provider),el('span','',s.title||s.description||s.provider));b.append(copy,el('em','',supported?(torrent?'Stream torrent →':'Play →'):external?'Open website ↗':s.infoHash?'Needs torrent engine':'Unsupported stream'));b.disabled=!supported&&!external;list.append(b);});host.append(list);result.errors.forEach(e=>host.append(el('p','subtle error',e)));if(autoplay){const first=result.streams.find(playable);if(first)startRecommended(item,result.streams.filter(playable),id,episode);}
+    const list=el('div','source-list');result.streams.forEach(s=>{const torrent=/^[a-f\d]{40}$/i.test(s.infoHash||'');const supported=(!!s.url&&/^https?:\/\//i.test(s.url)&&(!s.behaviorHints?.proxyHeaders||state.nativeAvailable))||(torrent&&state.nativeAvailable);const external=!!s.externalUrl&&/^https?:\/\//i.test(s.externalUrl);const b=button('','source',()=>external&&!supported?api.external(s.externalUrl).catch(e=>toast(e.message)):startPlayer(item,s,id,episode));const copy=el('div');copy.append(el('strong','',s.name||s.provider),el('span','',s.title||s.description||s.provider));b.append(copy,el('em','',supported?(torrent?'Stream torrent →':'Play →'):external?'Open website ↗':s.infoHash?'Needs torrent engine':'Unsupported stream'));b.disabled=!supported&&!external;const row=el('div','download-source-row');row.append(b);if(supported)row.append(button('↓ Download','secondary',()=>downloadMovie(item,s)));list.append(row);});host.append(list);result.errors.forEach(e=>host.append(el('p','subtle error',e)));if(autoplay){const first=result.streams.find(playable);if(first)startRecommended(item,result.streams.filter(playable),id,episode);}
   }catch(e){if(token===streamGeneration&&detailToken===detailGeneration)host.replaceChildren(empty('Couldn’t fetch sources',e.message,button('Try again','secondary',()=>findStreams(item,id,episode))));}
 }
 async function resume(record){await openDetails(record.item);return;}
@@ -176,6 +178,7 @@ async function tryNextSource(){
  run.timer=setTimeout(()=>{if(sourceRun===run&&!run.waitingForFile)tryNextSource();},45000);
 }
 function startPlayer(item,stream,id,episode,automatic=false){
+  if(typeof musicAudio!=='undefined')musicAudio.pause();
   prepareNextEpisode(item,id);
   if(!automatic&&sourceRun){clearTimeout(sourceRun.timer);sourceRun=null;}
 
@@ -208,7 +211,7 @@ $('#close-details').addEventListener('click',()=>$('#details').close());$('#deta
 $('#add-subtitle').addEventListener('click',async()=>{try{const text=await api.subtitle();if(!text)return;if(subtitleUrl)URL.revokeObjectURL(subtitleUrl);$('#video').querySelectorAll('track').forEach(t=>t.remove());subtitleUrl=URL.createObjectURL(new Blob([text],{type:'text/vtt'}));const track=el('track');track.kind='subtitles';track.label='Loaded subtitles';track.srclang='en';track.src=subtitleUrl;track.default=true;$('#video').append(track);track.addEventListener('load',()=>track.track.mode='showing');toast('Subtitles loaded');}catch(e){toast(e.message);}});
 $('#navigation').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)navigate(b.dataset.page);});
 $('.brand').addEventListener('click',e=>{e.preventDefault();});
-$('#search-form').addEventListener('submit',e=>{e.preventDefault();navigate(['movie','series','anime','youtube','watchlist','history','local'].includes(page)?page:'home',$('#search').value.trim());});
+$('#search-form').addEventListener('submit',e=>{e.preventDefault();navigate(['movie','series','anime','youtube','music','watchlist','history','local'].includes(page)?page:'home',$('#search').value.trim());});
 $('#open-link').addEventListener('click',()=>$('#url-dialog').showModal());$('#cancel-url').addEventListener('click',()=>$('#url-dialog').close());
 $('#url-form').addEventListener('submit',e=>{e.preventDefault();const url=$('#video-url').value.trim();const torrent=url.startsWith('magnet:?');if(!/^https?:\/\//i.test(url)&&!torrent){toast('Use an HTTP(S) video URL or a magnet link.');return;}$('#url-dialog').close();let name;try{name=torrent?(new URL(url).searchParams.get('dn')||'Torrent video'):decodeURIComponent(new URL(url).pathname.split('/').pop())||'Online video';}catch{name='Online video';}startPlayer({id:url,type:torrent?'torrent':'direct',name}, {url},url);});
 async function openTorrentFile(){try{const file=await api['torrent-open']();if(file)startPlayer({id:'torrent-file:'+file.name,type:'torrent',name:file.name},file,'torrent-file:'+file.name);}catch(e){toast(e.message);}}

@@ -51,6 +51,7 @@ app.whenReady().then(() => {
     if (!file) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(file).href, { headers: req.headers });
   });
+  require('./library-main.cjs')({app,dialog,shell,handle,state,save,registerFile,runtime,getWindow:()=>win});
   handle('state', () => ({ ...state, nativeAvailable: native.available() }));
   handle('native-status', () => native.snapshot());
   handle('native-stop', async () => { await native.stop();videoHost?.close();if(win.isFullScreen())win.setFullScreen(false); });
