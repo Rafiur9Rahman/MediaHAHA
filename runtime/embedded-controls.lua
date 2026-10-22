@@ -2,6 +2,11 @@ local mp = require 'mp'
 local overlay = mp.create_osd_overlay('ass-events')
 local full, visible, starting = false, true, true
 local phase, hide, targets = 0, nil, {}
+local dragging=nil
+local function dragTo(x)
+ if dragging=="volume" then mp.commandv("set_property","volume",math.floor(math.max(0,math.min(300,(x-290)/120*300))))
+ elseif dragging=="seek" then mp.commandv("seek",math.max(0,math.min(1,(x-52)/1176))*mp.get_property_number("duration",0),"absolute") end
+end
 local accent, ink, muted = '6BF3BC', '18150F', 'B7B1A7'
 local function dimensions()
  local w,h=mp.get_osd_size();if w<=0 then return 1280,720 end
@@ -98,18 +103,22 @@ local function draw()
 end
 local function reveal()
  visible=true;draw();if hide then hide:kill() end
- hide=mp.add_timeout(3,function() visible=false;draw() end)
+ hide=mp.add_timeout(3,function() if not dragging then visible=false end;draw() end)
 end
 local function action(name) mp.commandv('script-message','app-'..name) end
 mp.register_script_message('embedded-fullscreen',function(v) full=v=='yes';reveal() end)
-mp.observe_property('mouse-pos','native',function(_,v) if v and v.hover then reveal() end end)
+mp.observe_property('mouse-pos','native',function(_,v) if dragging then local x=mouse();dragTo(x) end;if v and v.hover then reveal() end end)
 mp.register_event('start-file',function() starting=true;draw() end)
 mp.register_event('playback-restart',function() starting=false;reveal() end)
 mp.add_periodic_timer(.1,function() phase=(phase+1)%12;if busy() then draw() end end)
 for _,p in ipairs({'time-pos','pause','osd-dimensions','paused-for-cache','seeking','mute','volume','video-params'}) do mp.observe_property(p,'native',draw) end
-mp.add_forced_key_binding('MBTN_LEFT','embedded-click',function()
+mp.add_forced_key_binding('MBTN_LEFT','embedded-click',function(event)
+ local kind=event and event.event or 'press'
+ if kind=='up' then if dragging then local x=mouse();dragTo(x);dragging=nil;reveal() end;return end
+ if kind~='down' and kind~='press' then return end
  local x,y=mouse();local selected
  for _,b in ipairs(targets) do if x>=b.x and x<=b.x+b.w and y>=b.y and y<=b.y+b.h then selected=b.id;break end end
+ if kind=='down' and (selected=='volume' or selected=='seek') then dragging=selected;dragTo(x);reveal();return end
  if selected=='seek' then mp.commandv('seek',math.max(0,math.min(1,(x-52)/1176))*mp.get_property_number('duration',0),'absolute')
  elseif selected=='rewind' then mp.commandv('seek',-10)
  elseif selected=='forward' then mp.commandv('seek',10)
@@ -118,7 +127,7 @@ mp.add_forced_key_binding('MBTN_LEFT','embedded-click',function()
  elseif selected and selected~='pause' then action(selected)
  else mp.commandv('cycle','pause') end
  reveal()
-end)
+end,{complex=true})
 mp.add_forced_key_binding('MBTN_LEFT_DBL','embedded-double',function() action('fullscreen') end)
 reveal()
 

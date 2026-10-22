@@ -1,6 +1,6 @@
 local real=require 'mp'
 local props={pause=false,['time-pos']=20,duration=100,['media-title']='A beautifully long movie title',mute=false}
-local events,keys,messages,timers={},{},{},{}
+local events,keys,messages,timers,observers={},{},{},{},{}
 local x,y=0,0
 local commands={}
 local overlay={update=function() end,remove=function(self) self.data='' end}
@@ -14,7 +14,7 @@ package.loaded.mp={
  commandv=function(...) commands[#commands+1]={...} end,
  register_event=function(k,f) events[k]=f end,
  register_script_message=function(k,f) messages[k]=f end,
- observe_property=function() end,
+ observe_property=function(k,_,f) observers[k]=f end,
  add_periodic_timer=function(_,f) timers.tick=f end,
  add_timeout=function(_,f) timers.hide=f;return {kill=function() end} end,
  add_forced_key_binding=function(k,_,f) keys[k]=f end
@@ -32,6 +32,9 @@ local ok,err=pcall(function()
  click(189,656,'seek|10')
  click(249,656,'cycle|mute')
  click(350,656,'set_property|volume|150')
+ x,y=330,656;keys.MBTN_LEFT({event='down'});x=410;observers['mouse-pos']('mouse-pos',{hover=true});assert(table.concat(commands[#commands],'|')=='set_property|volume|300','Volume did not follow drag')
+ x=290;observers['mouse-pos']('mouse-pos',{hover=true});assert(table.concat(commands[#commands],'|')=='set_property|volume|0','Volume did not drag down');keys.MBTN_LEFT({event='up'})
+ local count=#commands;x=400;observers['mouse-pos']('mouse-pos',{hover=true});assert(#commands==count,'Volume changed after mouse release')
  click(951,656,'script-message|app-episodes')
  click(1013,656,'script-message|app-tracks')
  click(1205,656,'script-message|app-fullscreen')
