@@ -108,3 +108,7 @@ The user's initial distribution route is personal device installation through Xc
 Check Xcode/toolchain availability, inspect the repository, and establish the first iOS simulator build in a separate mobile directory while retaining the desktop code. The first milestone should demonstrate browsing/detail navigation and real sample playback, with unresolved provider/torrent/YouTube work explicitly tracked.
 
 Desktop player fix after handover: disabled mpv window-dragging and input-builtin-dragging in embedded mode. Real mouse drags previously displaced/clipped the child video window. tests/embedded-drag.cjs (optionally --packaged) with tests/drag-check.ps1 verifies stable child bounds in windowed/fullscreen modes and returning to browsing. Passed against the rebuilt Windows package.
+
+## Mac continuation — 22 October 2026
+
+The native app now exists at `mobile/MediaHAHA.xcodeproj`. Read `mobile/README.md` for current setup, tested simulator milestones and remaining platform limits. The original handover above records the earlier Windows state. The Mac continuation uses SwiftUI/AVPlayer without a PC dependency, with live catalog/anime adapters and a limited direct-file offline path. Torrent playback, broad codecs and YouTube remain unresolved; the tested free providers returned torrent-only movie sources. No physical-device signing or distribution has been performed.
