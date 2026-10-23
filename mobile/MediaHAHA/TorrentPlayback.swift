@@ -74,14 +74,21 @@ enum TorrentInput {
     }
 }
 
-@MainActor private enum SharedVLCBackend {
-    // Keep one native decoder alive for the process. VLC's worker teardown can
-    // synchronously require the UI queue; repeated final releases are unsafe.
-    static let player = VLCMediaPlayer()
-    static let commands = DispatchQueue(label: "MediaHAHA.VLC.commands", qos: .userInitiated)
+private final class OwnedVLCBackend {
+    let player = VLCMediaPlayer()
+    let commands = DispatchQueue(label: "MediaHAHA.VLC." + UUID().uuidString, qos: .userInitiated)
+    deinit {
+        // The last decoder release always runs off the UI thread, after queued
+        // stop work. VLC 4 caches outputs per player; a closed session must not
+        // lend its cached renderer to a different session's view.
+        let retired = player
+        commands.async { withExtendedLifetime(retired) { } }
+    }
 }
 @MainActor final class TorrentPlaybackSession: NSObject, ObservableObject, VLCPictureInPictureMediaControlling {
-    let player = SharedVLCBackend.player
+    private var backend = OwnedVLCBackend()
+    private var startedSource = false
+    var player: VLCMediaPlayer { backend.player }
     @Published var pictureInPictureReady = false
     @Published var pictureInPictureActive = false
     private var pipController: (any VLCPictureInPictureWindowControlling)?
@@ -91,7 +98,9 @@ enum TorrentInput {
     private var exportingOffline = false
     private var selectedVideo: TorrentFile?
     private weak var downloads: Downloads?
-    private var backgroundWasPlaying = false
+    lazy var surface = PiPDrawable(session: self)
+    private var surfaceAttached = false
+    private var pendingVideo: URL?
     @Published var loading = true
     @Published var status = "Opening source…"
     @Published var error: String?
@@ -145,6 +154,8 @@ enum TorrentInput {
     }
     private func beginSource() {
         cleanupSource()
+        if startedSource { backend = OwnedVLCBackend() }
+        startedSource = true
         guard active else { return }
         guard let source = currentSource else { loading = false; error = "No playable source remains. Try another source or episode."; return }
         sourceNumber = sourceIndex + 1; status = "Connecting to source \(sourceNumber)…"; loading = true; error = nil; paused = false; ended = false
@@ -197,12 +208,26 @@ enum TorrentInput {
     }
     private func startVideo(_ url: URL) {
         awaitingMetadata = false; openingAt = Date(); advancedAt = Date()
+        guard surfaceAttached else { pendingVideo = url; playerStarting = true; return }
+        pendingVideo = nil
         guard let media = VLCMedia(url: url) else { failSource("Could not open this video."); return }
         media.addOption(":network-caching=1500")
+        let fileExtension = selectedVideo.map { URL(fileURLWithPath: $0.name).pathExtension.lowercased() } ?? url.pathExtension.lowercased()
+        var softwareDecode = ["mkv", "avi", "webm"].contains(fileExtension)
+#if targetEnvironment(simulator)
+        softwareDecode = true
+#endif
+        if softwareDecode {
+            // The MPEG-4-in-MKV regression fixture exposes a VideoToolbox
+            // decoder/pacer hang, including on iPad. Preserve the native PiP
+            // renderer but use libavcodec for these broad-codec containers.
+            media.addOption(":codec=avcodec")
+            media.addOption(":avcodec-hw=none")
+        }
         playerStarting = true
-        let token = generation, nativePlayer = player
-        SharedVLCBackend.commands.async { [weak self] in
-            nativePlayer.media = media; nativePlayer.play()
+        let token = generation, nativePlayer = player, output = surface
+        backend.commands.async { [weak self] in
+            nativePlayer.drawable = output; nativePlayer.media = media; nativePlayer.play()
             DispatchQueue.main.async {
                 guard let self, self.active, self.generation == token else { return }
                 self.playerStarting = false
@@ -306,19 +331,20 @@ enum TorrentInput {
         generation = UUID(); preparation?.cancel(); preparation = nil
         let nativePlayer = player
         let oldSurface = nativePlayer.drawable as AnyObject?
-        let detach = !active
+        pendingVideo = nil
         playerStarting = true
-        SharedVLCBackend.commands.async {
+        backend.commands.async {
+            let stoppedOutput = nativePlayer.drawable as AnyObject?
             nativePlayer.stop()
             // VLC 4 stop is asynchronous. Keep the old drawable alive until the
             // renderer finishes and its queued main-thread PiP callbacks drain.
             let deadline = Date().addingTimeInterval(5)
-            while nativePlayer.state == .stopping && Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
+            while ![VLCMediaPlayerState.stopped, .error, .nothingSpecial].contains(nativePlayer.state) && Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
             nativePlayer.media = nil
-            DispatchQueue.main.async {
-                if detach && nativePlayer.drawable as AnyObject? === oldSurface { nativePlayer.drawable = nil }
-                withExtendedLifetime(oldSurface) { }
-            }
+            // Keep all output assignment on this serial queue. A delayed main
+            // callback must never detach the next session's renderer.
+            nativePlayer.drawable = nil
+            DispatchQueue.main.async { withExtendedLifetime(oldSurface) { }; withExtendedLifetime(stoppedOutput) { } }
         }
         snapshot = nil; choices = []; awaitingMetadata = false; nextResolving = false
         selectedVideo = nil; savingOffline = false; savedOffline = false; exportingOffline = false; offlineStatus = nil
@@ -353,6 +379,19 @@ enum TorrentInput {
         }
     }
     var canSaveOffline: Bool { engine != nil && selectedVideo != nil && !savedOffline && !savingOffline }
+    var hasPresentedVideoFrame: Bool {
+        guard surface.view.window != nil else { return false }
+        func ready(_ layer: CALayer) -> Bool {
+            if #available(iOS 17.4, *), let video = layer as? AVSampleBufferDisplayLayer, video.isReadyForDisplay { return true }
+            return (layer.sublayers ?? []).contains(where: ready)
+        }
+        if #available(iOS 17.4, *) { return ready(surface.view.layer) }
+        return player.hasVideoOut
+    }
+    func attachSurface() {
+        surfaceAttached = true
+        if let url = pendingVideo { startVideo(url) }
+    }
     func attachPictureInPicture(_ controller: any VLCPictureInPictureWindowControlling) {
         pipController = controller
         pictureInPictureReady = true
@@ -392,7 +431,7 @@ enum TorrentInput {
 // A real drawable protocol implementation lets VLC use its sample-buffer PiP
 // renderer. No view snapshots or screen capture are used.
 @MainActor final class PiPDrawable: NSObject, VLCDrawable, VLCPictureInPictureDrawable {
-    let session: TorrentPlaybackSession
+    weak var session: TorrentPlaybackSession?
     let view = UIView()
     init(session: TorrentPlaybackSession) { self.session = session; super.init(); view.backgroundColor = .black }
     func addSubview(_ view: UIView?) { if let view { self.view.addSubview(view) } }
@@ -401,17 +440,59 @@ enum TorrentInput {
     func pictureInPictureReady() -> (((any VLCPictureInPictureWindowControlling)?) -> Void)? {
         { [weak self] controller in
             guard let controller else { return }
-            DispatchQueue.main.async { self?.session.attachPictureInPicture(controller) }
+            DispatchQueue.main.async { self?.session?.attachPictureInPicture(controller) }
         }
     }
     @objc func canStartPictureInPictureAutomaticallyFromInline() -> Bool { true }
 }
+@MainActor final class VideoSurfaceContainer: UIView {
+    let output: UIView
+    init(output: UIView) { self.output = output; super.init(frame: .zero); backgroundColor = .black; addSubview(output) }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func layoutSubviews() { super.layoutSubviews(); if output.superview === self { output.frame = bounds } }
+}
 struct VLCSurface: UIViewRepresentable {
     let session: TorrentPlaybackSession
-    func makeCoordinator() -> PiPDrawable { PiPDrawable(session: session) }
-    func makeUIView(context: Context) -> UIView { session.player.drawable = context.coordinator; return context.coordinator.view }
-    func updateUIView(_ uiView: UIView, context: Context) { if session.player.drawable as? PiPDrawable !== context.coordinator { session.player.drawable = context.coordinator } }
-    static func dismantleUIView(_ uiView: UIView, coordinator: PiPDrawable) { }
+    func makeUIView(context: Context) -> VideoSurfaceContainer {
+        let container = VideoSurfaceContainer(output: session.surface.view)
+        session.attachSurface()
+        return container
+    }
+    func updateUIView(_ uiView: VideoSurfaceContainer, context: Context) { }
+    static func dismantleUIView(_ uiView: VideoSurfaceContainer, coordinator: ()) {
+        if uiView.output.superview === uiView { uiView.output.removeFromSuperview() }
+    }
+}
+@MainActor final class PlaybackCoordinator: ObservableObject {
+    static let shared = PlaybackCoordinator()
+    @Published private(set) var session: TorrentPlaybackSession?
+    @Published private(set) var request: TorrentPlaybackRequest?
+    @Published var minimized = false
+    @Published var restoredRequest: TorrentPlaybackRequest?
+    func acquire(_ request: TorrentPlaybackRequest, library: Library, downloads: Downloads) -> TorrentPlaybackSession {
+        if self.request?.id == request.id, let session { return session }
+        close()
+        let session = TorrentPlaybackSession(request: request, library: library, downloads: downloads)
+        self.request = request; self.session = session; return session
+    }
+    func minimize() { minimized = true }
+    func restore() { minimized = false; restoredRequest = request }
+    func close() { session?.stop(); session = nil; request = nil; minimized = false; restoredRequest = nil }
+}
+struct MiniPlayer: View {
+    @ObservedObject var coordinator = PlaybackCoordinator.shared
+    @ObservedObject var session: TorrentPlaybackSession
+    var body: some View {
+        VStack(spacing: 8) {
+            VLCSurface(session: session).frame(width: 260, height: 146).clipShape(RoundedRectangle(cornerRadius: 14))
+                .onTapGesture { coordinator.restore() }
+            HStack {
+                Button { coordinator.restore() } label: { Text(coordinator.request?.title ?? "Now playing").lineLimit(1) }.accessibilityLabel("Restore player")
+                Button { session.togglePause() } label: { Image(systemName: session.paused ? "play.fill" : "pause.fill") }.accessibilityLabel(session.paused ? "Resume" : "Pause")
+                Button { coordinator.close() } label: { Image(systemName: "xmark") }.accessibilityLabel("Close video")
+            }.frame(width: 260)
+        }.padding(12).modifier(PlayerGlass()).padding(16)
+    }
 }
 struct TorrentPlayerScreen: View {
     let request: TorrentPlaybackRequest
@@ -428,7 +509,7 @@ struct TorrentPlayerContent: View {
     let close: () -> Void
     let request: TorrentPlaybackRequest
     init(request: TorrentPlaybackRequest, library: Library, downloads: Downloads, close: @escaping () -> Void) {
-        self.request = request; self.close = close; _session = StateObject(wrappedValue: TorrentPlaybackSession(request: request, library: library, downloads: downloads))
+        self.request = request; self.close = close; _session = StateObject(wrappedValue: PlaybackCoordinator.shared.acquire(request, library: library, downloads: downloads))
     }
     private func showControls() {
         controlsVisible = true; hideTask?.cancel()
@@ -465,10 +546,11 @@ struct TorrentPlayerContent: View {
             if controlsVisible || session.paused || session.error != nil || session.countdown != nil || !session.choices.isEmpty {
                 VStack {
                     HStack(spacing: 20) {
-                        Button { session.stop(); close() } label: { Image(systemName: "chevron.down").font(.title2).frame(width: 44, height: 44) }.accessibilityLabel("Back to browsing")
+                        Button { PlaybackCoordinator.shared.minimize(); close() } label: { Image(systemName: "chevron.down").font(.title2).frame(width: 44, height: 44) }.accessibilityLabel("Minimise video and browse")
                         Text(request.title).font(.headline).lineLimit(1); Spacer()
                         Button { session.startPictureInPicture() } label: { Image(systemName: "pip.enter").frame(width: 44, height: 44) }.accessibilityLabel("Picture in Picture").disabled(!session.pictureInPictureReady || session.loading || session.paused)
                         if session.canSaveOffline { Button { session.saveOffline(); showControls() } label: { Label("Save Offline", systemImage: "arrow.down.circle") } }
+                        Button { PlaybackCoordinator.shared.close(); close() } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }.accessibilityLabel("Close video")
                     }.padding(12).modifier(PlayerGlass())
                     Spacer()
                     if let count = session.countdown { HStack { Text("Next episode in \(count) seconds"); Button("Play now") { session.playNext() }; Button("Cancel autoplay") { session.cancelNext() } }.padding().modifier(PlayerGlass()) }
@@ -488,12 +570,16 @@ struct TorrentPlayerContent: View {
                             Menu { Button("Off") { session.player.currentVideoSubTitleIndex = -1 }; ForEach(session.subtitleTracks) { track in Button(track.name) { session.player.currentVideoSubTitleIndex = track.id } } } label: { Image(systemName: "captions.bubble") }.accessibilityLabel("Subtitles")
                         }.font(.subheadline)
                         if let status = session.offlineStatus { Text(status).font(.caption).foregroundStyle(lime) }
+                        if let snapshot = session.snapshot {
+                            Text("\(snapshot.peers) connected peers · \(ByteCountFormatter.string(fromByteCount: snapshot.peerBytes, countStyle: .file)) received from peers · \(ByteCountFormatter.string(fromByteCount: snapshot.completed, countStyle: .file)) verified")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
                     }.padding(24).modifier(PlayerGlass())
                 }.padding(20).transition(.opacity)
             }
         }.tint(lime).statusBarHidden().persistentSystemOverlays(.hidden)
             .onAppear { UIApplication.shared.isIdleTimerDisabled = true; showControls() }
-            .onDisappear { hideTask?.cancel(); UIApplication.shared.isIdleTimerDisabled = false; session.stop() }
+            .onDisappear { hideTask?.cancel(); UIApplication.shared.isIdleTimerDisabled = false }
             .onChange(of: session.loading) { _, loading in if !loading { showControls() } }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { session.suspend() }

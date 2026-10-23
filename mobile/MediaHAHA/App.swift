@@ -9,6 +9,7 @@ let lime = Color(red: 0.76, green: 0.96, blue: 0.25)
 }
 struct BrowseView: View {
     @EnvironmentObject var library: Library
+    @ObservedObject private var playbackCoordinator = PlaybackCoordinator.shared
     @State private var selectedSection: String? = "movie"
     var section: String { selectedSection ?? "movie" }
     @State private var search = ""
@@ -77,7 +78,9 @@ struct BrowseView: View {
                     .toolbar { if section == "anime" { ToolbarItem(placement: .topBarTrailing) { Menu { Picker("Source", selection: $provider) { ForEach(Provider.choices) { Text($0.id).tag($0) } }; Picker("Audio", selection: $mode) { Text("Sub").tag("sub"); Text("Dub").tag("dub") } } label: { Text("\(provider.id) · \(mode.capitalized)") } } } }
                     .task(id: section + search + provider.id + mode) { await load() }
             }
-        }
+        }.overlay(alignment: .bottomTrailing) {
+            if playbackCoordinator.minimized, let session = playbackCoordinator.session { MiniPlayer(session: session) }
+        }.fullScreenCover(item: $playbackCoordinator.restoredRequest) { TorrentPlayerScreen(request: $0) }
     }
     var heading: String { ["movie":"Movies", "series":"TV Shows", "anime":"Anime", "saved":"Your watchlist", "sample":"Playback Lab"][section] ?? "Browse" }
     var displayed: [Title] { section == "saved" ? library.saved.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) } : section == "sample" ? [.sample] : titles }

@@ -20,11 +20,11 @@ import VLCKit
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene); let controller = UIViewController()
         window.rootViewController = controller; window.makeKeyAndVisible()
-        let drawable = PiPDrawable(session: session); drawable.view.frame = controller.view.bounds
+        let drawable = session.surface; drawable.view.frame = controller.view.bounds
         drawable.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; controller.view.addSubview(drawable.view)
-        session.player.drawable = drawable
+        session.attachSurface()
         defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
-        try await waitUntil("Torrent MKV decodes and exposes multiple tracks", timeout: 45, condition: { session.position > 1 && session.player.hasVideoOut && session.audioTracks.filter { $0.id >= 0 }.count >= 2 && session.subtitleTracks.filter { $0.id >= 0 }.count >= 2 })
+        try await waitUntil("Torrent MKV decodes and exposes multiple tracks", timeout: 45, condition: { session.position > 1 && session.hasPresentedVideoFrame && session.audioTracks.filter { $0.id >= 0 }.count >= 2 && session.subtitleTracks.filter { $0.id >= 0 }.count >= 2 })
         XCTAssertGreaterThan(session.snapshot?.peerBytes ?? 0, 0)
         let audio = try XCTUnwrap(session.audioTracks.first { $0.id >= 0 && $0.id != session.player.currentAudioTrackIndex })
         session.player.currentAudioTrackIndex = audio.id
@@ -45,9 +45,9 @@ import VLCKit
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene); let controller = UIViewController()
         window.rootViewController = controller; window.makeKeyAndVisible()
-        let drawable = PiPDrawable(session: session); drawable.view.frame = controller.view.bounds
+        let drawable = session.surface; drawable.view.frame = controller.view.bounds
         drawable.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; controller.view.addSubview(drawable.view)
-        session.player.drawable = drawable
+        session.attachSurface()
         defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
         try await waitUntil("Natural end starts next-episode countdown", timeout: 20, condition: { session.countdown != nil })
         XCTAssertEqual(session.countdown, 10)
@@ -61,9 +61,9 @@ import VLCKit
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene); let controller = UIViewController()
         window.rootViewController = controller; window.makeKeyAndVisible()
-        let drawable = PiPDrawable(session: session); drawable.view.frame = controller.view.bounds
+        let drawable = session.surface; drawable.view.frame = controller.view.bounds
         drawable.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; controller.view.addSubview(drawable.view)
-        session.player.drawable = drawable
+        session.attachSurface()
         defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
         try await waitUntil("Info-hash-only source discovers metadata and plays from peers", timeout: 115, condition: { session.position > 1 && session.player.hasVideoOut })
         XCTAssertNil(session.error)
@@ -80,9 +80,9 @@ import VLCKit
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene); let controller = UIViewController()
         window.rootViewController = controller; window.makeKeyAndVisible()
-        let drawable = PiPDrawable(session: session); drawable.view.frame = controller.view.bounds
+        let drawable = session.surface; drawable.view.frame = controller.view.bounds
         drawable.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; controller.view.addSubview(drawable.view)
-        session.player.drawable = drawable
+        session.attachSurface()
         defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
         try await waitUntil("Natural completion starts countdown", timeout: 20, condition: { session.countdown != nil })
         session.cancelNext()
@@ -91,6 +91,53 @@ import VLCKit
         session.playNext()
         try await waitUntil("Play now resolves without waiting again", timeout: 5, condition: { session.episodeID == "cancel:2" })
         XCTAssertEqual(resolved, ["cancel:2"])
+    }
+    func testRepeatedCloseAndReopenRendersPeerVideo() async throws {
+        let (data, _) = try await URLSession.shared.data(from: URL(string: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4")!)
+        let fixture = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+        try data.write(to: fixture); defer { try? FileManager.default.removeItem(at: fixture) }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene); let controller = UIViewController()
+        window.rootViewController = controller; window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        for index in 0..<3 {
+            let request = TorrentPlaybackRequest(title: "Reopen test", streams: [Stream(url: "https://example.invalid/fixture.mp4", fileIdx: 0)], episodeID: "reopen-\(index)")
+            let session = TorrentPlaybackSession(request: request, library: Library(), verificationFile: fixture)
+            let container = VideoSurfaceContainer(output: session.surface.view); container.frame = controller.view.bounds
+            controller.view.addSubview(container); container.layoutIfNeeded(); session.attachSurface()
+            try await waitUntil("Reopened session \(index) presents real decoded frames", timeout: 40, condition: { session.position > 0.5 && session.hasPresentedVideoFrame })
+            XCTAssertGreaterThan(session.snapshot?.peerBytes ?? 0, 0)
+            session.stop(); container.removeFromSuperview()
+            try await Task.sleep(for: .milliseconds(250))
+        }
+    }
+    func testMinimiseRestoreKeepsPlaybackAndPeers() async throws {
+        let hub = PlaybackCoordinator(); defer { hub.close() }
+        let stream = Stream(infoHash: "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c", sources: ["tracker:udp://tracker.opentrackr.org:1337/announce"])
+        let request = TorrentPlaybackRequest(title: "Persistent peer video", streams: [stream], episodeID: "minimise-test")
+        let library = Library(); library.record(request.episodeID, time: 0)
+        let downloads = Downloads()
+        let session = hub.acquire(request, library: library, downloads: downloads)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene); let controller = UIViewController()
+        window.rootViewController = controller; window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let full = VideoSurfaceContainer(output: session.surface.view); full.frame = controller.view.bounds
+        controller.view.addSubview(full); full.layoutIfNeeded(); session.attachSurface()
+        try await waitUntil("Full player renders peer video", timeout: 115, condition: { session.position > 1 && session.hasPresentedVideoFrame })
+        hub.minimize()
+        let miniature = VideoSurfaceContainer(output: session.surface.view); miniature.frame = CGRect(x: 10, y: 10, width: 260, height: 146)
+        controller.view.addSubview(miniature); miniature.layoutIfNeeded(); full.removeFromSuperview()
+        let before = session.position
+        try await waitUntil("Minimised player keeps rendering and advancing", timeout: 10, condition: { session.position > before + 1 && session.hasPresentedVideoFrame })
+        hub.restore()
+        let restored = hub.acquire(request, library: library, downloads: downloads)
+        XCTAssertTrue(restored === session, "Restore must not create a new torrent or decoder session")
+        let large = VideoSurfaceContainer(output: session.surface.view); large.frame = controller.view.bounds
+        controller.view.addSubview(large); large.layoutIfNeeded(); miniature.removeFromSuperview()
+        try await waitUntil("Restored player still presents real frames", condition: { session.hasPresentedVideoFrame })
+        XCTAssertGreaterThan(session.snapshot?.peerBytes ?? 0, 0)
+        hub.close(); XCTAssertNil(hub.session)
     }
     func testPictureInPictureTorrent() async throws {
 #if targetEnvironment(simulator)
@@ -102,8 +149,8 @@ import VLCKit
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene); let controller = UIViewController()
         window.rootViewController = controller; window.makeKeyAndVisible()
-        let drawable = PiPDrawable(session: session); drawable.view.frame = controller.view.bounds
-        drawable.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; controller.view.addSubview(drawable.view); session.player.drawable = drawable
+        let drawable = session.surface; drawable.view.frame = controller.view.bounds
+        drawable.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; controller.view.addSubview(drawable.view); session.attachSurface()
         defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
         try await waitUntil("Peer-fetched video renders and PiP controller is ready", timeout: 120, condition: { session.position > 2 && session.player.hasVideoOut && session.pictureInPictureReady })
         session.startPictureInPicture()
@@ -154,9 +201,9 @@ import VLCKit
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene); let controller = UIViewController()
         window.rootViewController = controller; window.makeKeyAndVisible()
-        let drawable = PiPDrawable(session: session); drawable.view.frame = controller.view.bounds
+        let drawable = session.surface; drawable.view.frame = controller.view.bounds
         drawable.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; controller.view.addSubview(drawable.view)
-        session.player.drawable = drawable
+        session.attachSurface()
         defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
         try await waitUntil("Actual peer-fetched video decodes on iPad", timeout: 40, condition: { session.position > 0.5 && session.player.hasVideoOut })
         XCTAssertGreaterThan(session.snapshot?.peerBytes ?? 0, 0)
@@ -188,9 +235,9 @@ import VLCKit
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene); let controller = UIViewController()
         window.rootViewController = controller; window.makeKeyAndVisible()
-        let drawable = PiPDrawable(session: session); drawable.view.frame = controller.view.bounds
+        let drawable = session.surface; drawable.view.frame = controller.view.bounds
         drawable.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; controller.view.addSubview(drawable.view)
-        session.player.drawable = drawable
+        session.attachSurface()
         defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
         try await waitUntil("Public torrent yields real decoded video", timeout: 115, condition: { session.position > 1 && session.player.hasVideoOut })
         XCTAssertNil(session.error)
