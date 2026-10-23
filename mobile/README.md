@@ -13,7 +13,7 @@ Requires an Apple Silicon Mac, Xcode with iOS support, command-line tools and Py
 python3 mobile/scripts/prepare-native.py
 ```
 
-Then open `mobile/MediaHAHA.xcodeproj`, choose the shared **MediaHAHA** scheme and an iPad simulator, and Run. Native dependencies are generated under ignored `mobile/Vendor/`; they are intentionally not committed. The preparation script verifies archive SHA-256 hashes against `mobile/dependencies.json`. Allow several GB of build space; the official player archive is about 264 MB and includes device and simulator slices.
+Then open `mobile/MediaHAHA.xcodeproj`, choose the shared **MediaHAHA** scheme and an iPad simulator, and Run. Native dependencies are generated under ignored `mobile/Vendor/`; they are intentionally not committed. The preparation script verifies archive SHA-256 hashes against `mobile/dependencies.json`. Allow several GB of build space; the official player archive is about 923 MB and includes device and simulator slices.
 
 - **Movies / TV Shows / Anime → title → tap an episode to play**, or press Play for a movie/the selected episode. Browsing and episode selection do not start playback. On iPad the sidebar stays beside the content; iPhone uses the back/sidebar button.
 - Anime’s source and Sub/Dub menu is at the top right. Watchlisted anime retains its source/audio lane. Availability checks the first episode of up to eight titles, not every episode.
@@ -34,7 +34,7 @@ The new path is:
 Explicit Play → provider sources → selected torrent/file
   → anacrolix/torrent inside the iPad app
   → hash-verified, seekable video ranges on 127.0.0.1
-  → MobileVLCKit decoder and embedded video surface
+  → VLCKit 4 sample-buffer decoder and embedded video surface
 ```
 
 Both torrent engine and local range server run **inside the iOS process**. There is no external helper executable, Windows runtime, Mac server, home server or debrid subscription during use. The local HTTP endpoint binds only to loopback and requires a fresh 256-bit random capability in its URL. It exposes only the selected video, supports GET/HEAD/ranges, and serves hash-verified pieces. The local server is an implementation detail, not a companion the user needs to run.
@@ -50,7 +50,7 @@ Native Go framework source is in `TorrentEngine/`, compiled with `gomobile` for 
 - Playback fills the screen immediately. Tap the video to reveal/hide glass controls; controls auto-hide after five seconds while playing. Controls include pause/resume, scrubbing, ten-second seeks, audio/subtitle menus and a Back to browsing button. Time uses m:ss or h:mm:ss. Native Liquid Glass is used on iPadOS/iOS 26+ with a material fallback on older systems. Title details now include larger poster artwork. Selection menus reflect tracks actually exposed by the file.
 - TV/anime auto-next resolves fresh sources for the actual next episode after a ten-second countdown, with Play now and Cancel autoplay. It does not reuse the previous episode’s URLs or file index.
 - Watchlists and per-video progress are stored locally. Closing playback stops the engine/server and removes its dedicated temporary cache. Abandoned session caches are removed on the next launch. The persistent Downloads library is separate.
-- Brief app switches pause the video while retaining the engine and received torrent pieces. Returning resumes playback with a stall grace period. iPadOS may suspend the process/network; this is not continuous background transfer. VLC Picture in Picture is still unimplemented: the bundled 3.7.3 headers have no PiP interface; upstream [VLCKit 4 release notes](https://github.com/videolan/vlckit/blob/master/NEWS) add PiP with renderer, track and clock API changes. That migration and actual-device PiP validation remain required. AVPlayer-only paths allow automatic PiP, but this does not provide PiP for torrent/MKV VLC playback.
+- **Picture in Picture:** the player uses VLCKit 4’s sample-buffer drawable and native system PiP controller. Press the PiP button, or leave the app while a video is playing for automatic PiP (requires the iPad’s Start PiP Automatically setting). Audio/PiP background mode is enabled; the torrent engine and verified loopback reader remain alive during PiP. System pause/resume/seek callbacks control the same player. Closing PiP in the background pauses playback. Pausing does not trigger source fallback. Force-quitting the app ends playback. This is not an unrestricted background download service.
 - **Save Offline** in a torrent player requests the complete selected file. Progress is shown in the controls. Keep the app open. Only a fully hash-verified video is copied into persistent Downloads; incomplete/sparse buffers are never listed as playable offline videos. Downloads reopen with VLC, including MKV. Long-press a saved title to delete it. Saving requires room for both the buffer and persistent copy. Closing playback before completion cancels the save.
 - Files larger than available storage minus a 256 MiB reserve are skipped. Torrent streaming retains received data until the session closes; it can need space approaching the selected file’s size.
 
@@ -58,7 +58,7 @@ Native Go framework source is in `TorrentEngine/`, compiled with `gomobile` for 
 
 Tested on **iPad Pro 11-inch (M5), iOS 27.0**, built with Xcode 27.1 (27A9275) and its current SDK. The installed iOS 27.1 runtime advertises only iPhone Duo support and rejects creating an iPad device. Therefore this milestone does not claim an iPad 27.1 runtime test. Physical-device install/launch and user-reported real catalog playback succeeded on iPad Pro M4 / iPadOS 26.6.2; the revised controls and offline workflow still need hands-on device confirmation.
 
-Follow-up validation on 23 October: **15 simulator tests passed, zero failures**, including formatted time labels and a peer-fetched video saved to Downloads with byte-for-byte comparison. The Go peer-transfer/export test also passes and confirms the persistent copy survives engine/cache cleanup. The final storage checks and browse presentation are rebuilt and checked separately. Hands-on floating PiP remains pending.
+Follow-up validation on 23 October: **15 simulator tests passed, zero failures**, including formatted time labels and a peer-fetched video saved to Downloads with byte-for-byte comparison. The Go peer-transfer/export test also passes and confirms the persistent copy survives engine/cache cleanup. The final storage checks and browse presentation are rebuilt and checked separately. The subsequent VLCKit 4 migration reported 16 simulator tests: 15 passed, one physical-only test skipped, zero failures. The public-torrent physical iPad PiP test passed, including 15 seconds of background playback and resumed foreground progression, with user-assisted Home/return actions. Simulator PiP does not substitute for those physical checks.
 
 Evidence from 22–23 October 2026:
 
@@ -92,17 +92,17 @@ PATH="$PWD/tools/go/bin:$PATH" GOPATH="$PWD/tools/gopath" \
   test -tags nosqlite,noboltdb -v ./...
 ```
 
-The stable VideoLAN renderer emits OpenGLES/UIKit threading diagnostics on this simulator even though the tested video renders. This remains a reason to validate on a physical iPad and evaluate a newer renderer if needed. Touch interaction, rotation/fullscreen transitions, VoiceOver, subtitle typography, physical-device thermal/memory behavior and long sessions still need hands-on testing. Runtime tests use public/open test media and regression fixtures; no exhaustive movie/TV/anime release compatibility is claimed. No media or generated test profiles are committed.
+The old 3.7.3 renderer emitted OpenGLES diagnostics; the VLCKit 4 sample-buffer renderer uses VideoToolbox in the tested runs. Physical-device PiP has now been tested; wider codec coverage remains to be evaluated. Touch interaction, rotation/fullscreen transitions, VoiceOver, subtitle typography, physical-device thermal/memory behavior and long sessions still need hands-on testing. Runtime tests use public/open test media and regression fixtures; no exhaustive movie/TV/anime release compatibility is claimed. No media or generated test profiles are committed.
 
 ## Dependencies and licenses
 
 Pinned versions, URLs and archive hashes are in `dependencies.json`; Go modules/checksums are in `TorrentEngine/go.mod` and `go.sum`. Rebuild the torrent framework with `mobile/scripts/build-torrent.sh` after editing its Go source.
 
 - **anacrolix/torrent v1.61.0 — MPL-2.0**, unmodified upstream: [source](https://github.com/anacrolix/torrent/tree/v1.61.0). MediaHAHA’s bridge source is tracked in this repository. Dependency notices and the Go runtime BSD license are under `Licenses/` and bundled in the app.
-- **MobileVLCKit 3.7.3 — LGPL-2.1**, official stable iOS archive, VLCKit revision `319ed2c0`, VLC revision `79128878`: [VLCKit source](https://code.videolan.org/videolan/VLCKit/-/tree/319ed2c0), [VLC source](https://code.videolan.org/videolan/vlc/-/tree/79128878), [official archive](https://download.videolan.org/cocoapods/prod/MobileVLCKit-3.7.3-319ed2c0-79128878.tar.xz). It is linked dynamically and not modified. Its license is bundled. Keep the matching source/build instructions and replacement/relinking ability when distributing; distribution outside personal builds needs a complete third-party compliance review.
+- **VLCKit 4 development archive 20260929-1631 — LGPL-2.1 or later**, downloaded unmodified from [VideoLAN](https://download.videolan.org/cocoapods/unstable/VLCKit-4.0-20260929-1631.zip). Its SHA-256 is pinned from VideoLAN’s [Package.swift](https://github.com/videolan/vlckit/blob/master/Package.swift): `f37c8dbdd4427d1a3f5d75dc4b8bd1ae863cef4426f9a405a2fd1c5c9012f1fb`. [VLCKit source](https://code.videolan.org/videolan/VLCKit), [VLC source](https://code.videolan.org/videolan/vlc). This is an upstream prerelease; the migration is regression-tested but broad codec/HDR compatibility remains bounded by actual tests. The binary is dynamically linked, unmodified, and its archive license is bundled. Distribution beyond personal testing still needs matching source/relinking compliance. The old 3.7.3 framework is no longer linked.
 - Apple AVFoundation/AVKit remain the HLS/sample/direct-file path under the installed SDK terms. [AVPlayer documentation](https://developer.apple.com/documentation/avfoundation/avplayer).
 
-The pure-Swift torrent alternative was inspected but not adopted; its streaming/shutdown path would need additional work. The stable iOS-only player archive was selected instead of the much larger unstable VLCKit 4 package.
+The pure-Swift torrent alternative was inspected but not adopted; its streaming/shutdown path would need additional work. The player is now upgraded to the larger VLCKit 4 archive because it provides the native PiP renderer.
 
 ## Remaining limitations
 
@@ -116,6 +116,10 @@ The pure-Swift torrent alternative was inspected but not adopted; its streaming/
 | YouTube | Desktop yt-dlp/Node processes remain unported. An official [IFrame player](https://developers.google.com/youtube/iframe_api_reference) approach still needs independent validation. No working YouTube tab is claimed. |
 | Sound boost | No desktop-style 300% booster. A separate limited DSP path and device tests would be needed. |
 | Library | Local only; no Windows migration, cloud sync or Continue Watching shelf. App removal deletes local data. |
-| Device/OS | arm64 builds only. iPad Simulator 27.0 tested; installed 27.1 Simulator cannot host an iPad. Free Personal Team installation/launch and user-reported video playback succeeded on physical iPad M4 / iPadOS 26.6.2. Long sessions, PiP and thermal/memory validation remain pending. |
+| Device/OS | arm64 builds only. iPad Simulator 27.0 tested; installed 27.1 Simulator cannot host an iPad. Free Personal Team installation/launch and user-reported video playback succeeded on physical iPad M4 / iPadOS 26.6.2. Automatic PiP interaction, episode transitions in PiP, and long-session thermal/memory validation should continue on the physical iPad. |
 
 The repository remains private. `tools/gh` is an ignored local GitHub CLI installation using browser-authorized authentication; do not commit credentials, cookies, signing assets, downloaded media, native framework binaries or build products.
+
+## App icon
+
+The app includes a 1024-pixel opaque lime-glass MediaHAHA mark. Asset: `MediaHAHA/Assets.xcassets/AppIcon.appiconset/AppIcon.png`. The built-in image generation tool created the original; the final prompt and production notes are in [Design/AppIcon.md](Design/AppIcon.md). iOS supplies the rounded mask.

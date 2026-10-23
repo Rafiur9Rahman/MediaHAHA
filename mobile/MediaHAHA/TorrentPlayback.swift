@@ -1,6 +1,6 @@
 import SwiftUI
 import AVFoundation
-import MobileVLCKit
+@preconcurrency import VLCKit
 import Torrentbridge
 
 struct TorrentFile: Decodable, Identifiable {
@@ -80,8 +80,11 @@ enum TorrentInput {
     static let player = VLCMediaPlayer()
     static let commands = DispatchQueue(label: "MediaHAHA.VLC.commands", qos: .userInitiated)
 }
-@MainActor final class TorrentPlaybackSession: NSObject, ObservableObject {
+@MainActor final class TorrentPlaybackSession: NSObject, ObservableObject, VLCPictureInPictureMediaControlling {
     let player = SharedVLCBackend.player
+    @Published var pictureInPictureReady = false
+    @Published var pictureInPictureActive = false
+    private var pipController: (any VLCPictureInPictureWindowControlling)?
     @Published var offlineStatus: String?
     @Published var savingOffline = false
     private var savedOffline = false
@@ -133,8 +136,8 @@ enum TorrentInput {
         self.request = request; self.library = library; streams = Array(TorrentInput.ranked(request.streams).prefix(8)); episodeID = request.episodeID
         super.init()
         self.downloads = downloads
-        try? AVAudioSession.sharedInstance().setActive(true)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
         resumeAt = library.progress[episodeID] ?? 0
         if let verificationFile { prepareEngine { engine in try engine.startVerificationPeer(verificationFile.path) } }
         else { beginSource() }
@@ -194,7 +197,7 @@ enum TorrentInput {
     }
     private func startVideo(_ url: URL) {
         awaitingMetadata = false; openingAt = Date(); advancedAt = Date()
-        let media = VLCMedia(url: url)
+        guard let media = VLCMedia(url: url) else { failSource("Could not open this video."); return }
         media.addOption(":network-caching=1500")
         playerStarting = true
         let token = generation, nativePlayer = player
@@ -239,6 +242,8 @@ enum TorrentInput {
         let total = max(0, Double(player.media?.length.intValue ?? 0) / 1000)
         if total > 0 { duration = total }
         let nativeState = VLCMediaPlayerStateToString(player.state).lowercased()
+        paused = nativeState.contains("paused") || paused
+        pipController?.invalidatePlaybackState()
         if nativeState.contains("error") { failSource("This video could not be decoded."); return }
         let stoppedAtEnd = nativeState.contains("stopped") && !paused && duration > 0 && position >= max(0.5, duration - 1.5)
         if !paused && (nativeState.contains("ended") || stoppedAtEnd) && !ended {
@@ -247,6 +252,14 @@ enum TorrentInput {
             return
         }
         guard !ended else { return }
+        // VLCKit 4 retains the previous clock during asynchronous stop/open.
+        // Only the new input's playing/paused state may advance progress.
+        if !nativeState.contains("playing") && !nativeState.contains("paused") {
+            loading = true
+            if Date().timeIntervalSince(advancedAt) > 35 { failSource("This source did not start playback.") }
+            return
+        }
+
         if player.isSeekable && !appliedResume {
             appliedResume = true
             if resumeAt > 0 && (duration == 0 || resumeAt < duration - 3) { player.time = VLCTime(int: Int32(min(resumeAt * 1000, Double(Int32.max)))); seekingUntil = Date().addingTimeInterval(5) }
@@ -289,17 +302,22 @@ enum TorrentInput {
         }
     }
     private func cleanupSource() {
+        pipController?.stopPictureInPicture(); pipController = nil; pictureInPictureReady = false; pictureInPictureActive = false
         generation = UUID(); preparation?.cancel(); preparation = nil
         let nativePlayer = player
         let oldSurface = nativePlayer.drawable as AnyObject?
         let detach = !active
         playerStarting = true
         SharedVLCBackend.commands.async {
-            nativePlayer.stop(); nativePlayer.media = nil
-            if detach {
-                DispatchQueue.main.async {
-                    if nativePlayer.drawable as AnyObject? === oldSurface { nativePlayer.drawable = nil }
-                }
+            nativePlayer.stop()
+            // VLC 4 stop is asynchronous. Keep the old drawable alive until the
+            // renderer finishes and its queued main-thread PiP callbacks drain.
+            let deadline = Date().addingTimeInterval(5)
+            while nativePlayer.state == .stopping && Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
+            nativePlayer.media = nil
+            DispatchQueue.main.async {
+                if detach && nativePlayer.drawable as AnyObject? === oldSurface { nativePlayer.drawable = nil }
+                withExtendedLifetime(oldSurface) { }
             }
         }
         snapshot = nil; choices = []; awaitingMetadata = false; nextResolving = false
@@ -335,19 +353,34 @@ enum TorrentInput {
         }
     }
     var canSaveOffline: Bool { engine != nil && selectedVideo != nil && !savedOffline && !savingOffline }
+    func attachPictureInPicture(_ controller: any VLCPictureInPictureWindowControlling) {
+        pipController = controller
+        pictureInPictureReady = true
+        controller.stateChangeEventHandler = { [weak self] started in
+            DispatchQueue.main.async {
+                guard let self, self.active else { return }
+                self.pictureInPictureActive = started
+                if !started && UIApplication.shared.applicationState == .background { self.pause() }
+            }
+        }
+    }
+    func startPictureInPicture() { guard !paused && !loading else { return }; pipController?.startPictureInPicture() }
+    func play() { paused = false; advancedAt = Date(); player.play(); pipController?.invalidatePlaybackState() }
+    func pause() { paused = true; advancedAt = Date(); player.pause(); pipController?.invalidatePlaybackState() }
+    func seek(by offset: Int64, completion: @escaping () -> Void) { player.jump(withOffset: Int32(clamping: offset), completion: completion); advancedAt = Date() }
+    func mediaLength() -> Int64 { Int64(player.media?.length.value?.int64Value ?? 0) }
+    func mediaTime() -> Int64 { player.time.value?.int64Value ?? 0 }
+    func isMediaSeekable() -> Bool { player.isSeekable }
+    func isMediaPlaying() -> Bool { player.isPlaying && !paused }
     func suspend() {
         guard active else { return }
-        backgroundWasPlaying = !paused && !ended
-        // Preserve the engine and received pieces. iOS may suspend networking;
-        // this is a short-switch recovery path, not background download support.
-        if backgroundWasPlaying { player.pause() }
-        advancedAt = Date(); seekingUntil = .distantFuture
+        // The sample-buffer renderer handles automatic PiP when moving home.
+        // Keep both decoding and the in-process torrent server alive for PiP.
+        advancedAt = Date(); seekingUntil = Date().addingTimeInterval(15)
     }
     func resumeFromBackground() {
         guard active else { return }
         advancedAt = Date(); seekingUntil = Date().addingTimeInterval(15)
-        if backgroundWasPlaying { player.play() }
-        backgroundWasPlaying = false
     }
     func stop() {
         guard active else { return }
@@ -356,11 +389,29 @@ enum TorrentInput {
         cleanupSource()
     }
 }
+// A real drawable protocol implementation lets VLC use its sample-buffer PiP
+// renderer. No view snapshots or screen capture are used.
+@MainActor final class PiPDrawable: NSObject, VLCDrawable, VLCPictureInPictureDrawable {
+    let session: TorrentPlaybackSession
+    let view = UIView()
+    init(session: TorrentPlaybackSession) { self.session = session; super.init(); view.backgroundColor = .black }
+    func addSubview(_ view: UIView?) { if let view { self.view.addSubview(view) } }
+    func bounds() -> CGRect { view.bounds }
+    func mediaController() -> (any VLCPictureInPictureMediaControlling)? { session }
+    func pictureInPictureReady() -> (((any VLCPictureInPictureWindowControlling)?) -> Void)? {
+        { [weak self] controller in
+            guard let controller else { return }
+            DispatchQueue.main.async { self?.session.attachPictureInPicture(controller) }
+        }
+    }
+    @objc func canStartPictureInPictureAutomaticallyFromInline() -> Bool { true }
+}
 struct VLCSurface: UIViewRepresentable {
-    let player: VLCMediaPlayer
-    func makeUIView(context: Context) -> UIView { let view = UIView(); view.backgroundColor = .black; player.drawable = view; return view }
-    func updateUIView(_ uiView: UIView, context: Context) { if player.drawable as? UIView !== uiView { player.drawable = uiView } }
-    static func dismantleUIView(_ uiView: UIView, coordinator: ()) { }
+    let session: TorrentPlaybackSession
+    func makeCoordinator() -> PiPDrawable { PiPDrawable(session: session) }
+    func makeUIView(context: Context) -> UIView { session.player.drawable = context.coordinator; return context.coordinator.view }
+    func updateUIView(_ uiView: UIView, context: Context) { if session.player.drawable as? PiPDrawable !== context.coordinator { session.player.drawable = context.coordinator } }
+    static func dismantleUIView(_ uiView: UIView, coordinator: PiPDrawable) { }
 }
 struct TorrentPlayerScreen: View {
     let request: TorrentPlaybackRequest
@@ -389,7 +440,7 @@ struct TorrentPlayerContent: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            VLCSurface(player: session.player).ignoresSafeArea()
+            VLCSurface(session: session).ignoresSafeArea()
             Color.clear.contentShape(Rectangle()).onTapGesture {
                 withAnimation { controlsVisible.toggle() }
                 if controlsVisible { showControls() }
@@ -416,6 +467,7 @@ struct TorrentPlayerContent: View {
                     HStack(spacing: 20) {
                         Button { session.stop(); close() } label: { Image(systemName: "chevron.down").font(.title2).frame(width: 44, height: 44) }.accessibilityLabel("Back to browsing")
                         Text(request.title).font(.headline).lineLimit(1); Spacer()
+                        Button { session.startPictureInPicture() } label: { Image(systemName: "pip.enter").frame(width: 44, height: 44) }.accessibilityLabel("Picture in Picture").disabled(!session.pictureInPictureReady || session.loading || session.paused)
                         if session.canSaveOffline { Button { session.saveOffline(); showControls() } label: { Label("Save Offline", systemImage: "arrow.down.circle") } }
                     }.padding(12).modifier(PlayerGlass())
                     Spacer()
@@ -468,5 +520,22 @@ enum TorrentCache {
     static func cleanAbandonedSessions() {
         let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("TorrentPlayback", isDirectory: true)
         try? FileManager.default.removeItem(at: root)
+    }
+}
+
+// Menu indices are presentation-only; selection is applied to the current native
+// track object rather than interpreting VLC 4's string track IDs as integers.
+extension VLCMediaPlayer {
+    var audioTrackIndexes: [NSNumber]? { audioTracks.indices.map { NSNumber(value: $0) } }
+    var audioTrackNames: [String]? { audioTracks.map(\.trackName) }
+    var videoSubTitlesIndexes: [NSNumber]? { textTracks.indices.map { NSNumber(value: $0) } }
+    var videoSubTitlesNames: [String]? { textTracks.map(\.trackName) }
+    var currentAudioTrackIndex: Int32 {
+        get { audioTracks.firstIndex(where: \.isSelected).map(Int32.init) ?? -1 }
+        set { if audioTracks.indices.contains(Int(newValue)) { audioTracks[Int(newValue)].isSelectedExclusively = true } }
+    }
+    var currentVideoSubTitleIndex: Int32 {
+        get { textTracks.firstIndex(where: \.isSelected).map(Int32.init) ?? -1 }
+        set { if textTracks.indices.contains(Int(newValue)) { selectTextTracks([textTracks[Int(newValue)]]) } else { deselectAllTextTracks() } }
     }
 }

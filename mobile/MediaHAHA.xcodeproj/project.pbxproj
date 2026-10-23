@@ -1,47 +1,372 @@
 // !$*UTF8*$!
-{ archiveVersion = 1; classes = {}; objectVersion = 56; objects = {
-A00000000000000000000001 = {isa = PBXProject; attributes = {LastUpgradeCheck = 2700;}; buildConfigurationList = A00000000000000000000002; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en,Base); mainGroup = A00000000000000000000003; productRefGroup = A00000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000005,D00000000000000000000001);};
-A00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000006,A00000000000000000000007); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
-A00000000000000000000003 = {isa = PBXGroup; children = (F00000000000000000000001,E00000000000000000000003,E00000000000000000000004,D0000000000000000000000A,A00000000000000000000008,A00000000000000000000004); sourceTree = "<group>";};
-A00000000000000000000004 = {isa = PBXGroup; children = (A00000000000000000000009); name = Products; sourceTree = "<group>";};
-A00000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = A0000000000000000000000A; buildPhases = (A0000000000000000000000B,E00000000000000000000008,E00000000000000000000009,F00000000000000000000003); buildRules = (); dependencies = (); name = MediaHAHA; productName = MediaHAHA; productReference = A00000000000000000000009; productType = "com.apple.product-type.application";};
-A00000000000000000000006 = {isa = XCBuildConfiguration; buildSettings = {ARCHS = arm64; ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0;}; name = Debug;};
-A00000000000000000000007 = {isa = XCBuildConfiguration; buildSettings = {ARCHS = arm64; ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0;}; name = Release;};
-A00000000000000000000008 = {isa = PBXGroup; path = MediaHAHA; children = (E00000000000000000000001,B00000000000000000000000,B00000000000000000000001,B00000000000000000000002); sourceTree = "<group>";};
-A00000000000000000000009 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = MediaHAHA.app; sourceTree = BUILT_PRODUCTS_DIR;};
-A0000000000000000000000A = {isa = XCConfigurationList; buildConfigurations = (A0000000000000000000000C,A0000000000000000000000D); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
-A0000000000000000000000B = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (E00000000000000000000002,C00000000000000000000000,C00000000000000000000001,C00000000000000000000002); runOnlyForDeploymentPostprocessing = 0;};
-A0000000000000000000000C = {isa = XCBuildConfiguration; buildSettings = {ENABLE_TESTABILITY = YES; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)","@executable_path/Frameworks"); OTHER_LDFLAGS = ("$(inherited)","-ObjC","-lresolv","-lc++","-lz","-framework",Security); INFOPLIST_KEY_NSLocalNetworkUsageDescription = "MediaHAHA connects directly to video peers on your network for on-device torrent playback."; INFOPLIST_FILE = MediaHAHA/Info.plist; INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; PRODUCT_BUNDLE_IDENTIFIER = com.mediahaha.mobile; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 0.1.0;}; name = Debug;};
-A0000000000000000000000D = {isa = XCBuildConfiguration; buildSettings = {ENABLE_TESTABILITY = YES; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)","@executable_path/Frameworks"); OTHER_LDFLAGS = ("$(inherited)","-ObjC","-lresolv","-lc++","-lz","-framework",Security); INFOPLIST_KEY_NSLocalNetworkUsageDescription = "MediaHAHA connects directly to video peers on your network for on-device torrent playback."; INFOPLIST_FILE = MediaHAHA/Info.plist; INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; PRODUCT_BUNDLE_IDENTIFIER = com.mediahaha.mobile; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 0.1.0;}; name = Release;};
-B00000000000000000000000 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>";};
-C00000000000000000000000 = {isa = PBXBuildFile; fileRef = B00000000000000000000000;};
-B00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalog.swift; sourceTree = "<group>";};
-C00000000000000000000001 = {isa = PBXBuildFile; fileRef = B00000000000000000000001;};
-B00000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Playback.swift; sourceTree = "<group>";};
-C00000000000000000000002 = {isa = PBXBuildFile; fileRef = B00000000000000000000002;};
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
 
-D00000000000000000000001 = {isa = PBXNativeTarget; buildConfigurationList = D00000000000000000000002; buildPhases = (D00000000000000000000003); buildRules = (); dependencies = (D00000000000000000000008); name = MediaHAHATests; productName = MediaHAHATests; productReference = D00000000000000000000004; productType = "com.apple.product-type.bundle.unit-test";};
-D00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (D00000000000000000000005,D00000000000000000000006); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
-D00000000000000000000003 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (D00000000000000000000007); runOnlyForDeploymentPostprocessing = 0;};
-D00000000000000000000004 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = MediaHAHATests.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
-D00000000000000000000005 = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = com.mediahaha.mobile.tests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; FRAMEWORK_SEARCH_PATHS = ("$(inherited)","$(BUILT_PRODUCTS_DIR)/Torrentbridge.framework/..","$(BUILT_PRODUCTS_DIR)"); TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MediaHAHA.app/MediaHAHA"; BUNDLE_LOADER = "$(TEST_HOST)";}; name = Debug;};
-D00000000000000000000006 = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = com.mediahaha.mobile.tests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; FRAMEWORK_SEARCH_PATHS = ("$(inherited)","$(BUILT_PRODUCTS_DIR)/Torrentbridge.framework/..","$(BUILT_PRODUCTS_DIR)"); TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MediaHAHA.app/MediaHAHA"; BUNDLE_LOADER = "$(TEST_HOST)";}; name = Release;};
-D00000000000000000000007 = {isa = PBXBuildFile; fileRef = D0000000000000000000000A;};
-D00000000000000000000008 = {isa = PBXTargetDependency; target = A00000000000000000000005; targetProxy = D00000000000000000000009;};
-D00000000000000000000009 = {isa = PBXContainerItemProxy; containerPortal = A00000000000000000000001; proxyType = 1; remoteGlobalIDString = A00000000000000000000005; remoteInfo = MediaHAHA;};
-D0000000000000000000000A = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaHAHATests/MilestoneTests.swift; sourceTree = "<group>";};
+/* Begin PBXBuildFile section */
+		C00000000000000000000000 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000000 /* App.swift */; };
+		C00000000000000000000001 /* Catalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000001 /* Catalog.swift */; };
+		C00000000000000000000002 /* Playback.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000002 /* Playback.swift */; };
+		D00000000000000000000007 /* MediaHAHATests/MilestoneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0000000000000000000000A /* MediaHAHATests/MilestoneTests.swift */; };
+		E00000000000000000000002 /* TorrentPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000001 /* TorrentPlayback.swift */; };
+		E00000000000000000000005 /* Vendor/Torrentbridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = E00000000000000000000003 /* Vendor/Torrentbridge.xcframework */; };
+		E00000000000000000000006 /* Vendor/VLCKit.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = E00000000000000000000004 /* Vendor/VLCKit.xcframework */; };
+		E00000000000000000000007 /* Vendor/VLCKit.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E00000000000000000000004 /* Vendor/VLCKit.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		F00000000000000000000002 /* Licenses in Resources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000001 /* Licenses */; };
+        900000000000000000000002 /* Assets in Resources */ = {isa = PBXBuildFile; fileRef = 900000000000000000000001; };
+/* End PBXBuildFile section */
 
-E00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorrentPlayback.swift; sourceTree = "<group>";};
-E00000000000000000000002 = {isa = PBXBuildFile; fileRef = E00000000000000000000001;};
-E00000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Vendor/Torrentbridge.xcframework; sourceTree = "<group>";};
-E00000000000000000000005 = {isa = PBXBuildFile; fileRef = E00000000000000000000003;};
-E00000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Vendor/MobileVLCKit.xcframework; sourceTree = "<group>";};
-E00000000000000000000006 = {isa = PBXBuildFile; fileRef = E00000000000000000000004;};
-E00000000000000000000007 = {isa = PBXBuildFile; fileRef = E00000000000000000000004; settings = {ATTRIBUTES = (CodeSignOnCopy,RemoveHeadersOnCopy);};};
-E00000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (E00000000000000000000005,E00000000000000000000006); runOnlyForDeploymentPostprocessing = 0;};
-E00000000000000000000009 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 10; files = (E00000000000000000000007); name = "Embed Frameworks"; runOnlyForDeploymentPostprocessing = 0;};
+/* Begin PBXContainerItemProxy section */
+		D00000000000000000000009 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A00000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A00000000000000000000005;
+			remoteInfo = MediaHAHA;
+		};
+/* End PBXContainerItemProxy section */
 
-F00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = folder; path = Licenses; sourceTree = "<group>";};
-F00000000000000000000002 = {isa = PBXBuildFile; fileRef = F00000000000000000000001;};
-F00000000000000000000003 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (F00000000000000000000002); runOnlyForDeploymentPostprocessing = 0;};
-}; rootObject = A00000000000000000000001; }
+/* Begin PBXCopyFilesBuildPhase section */
+		E00000000000000000000009 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				E00000000000000000000007 /* Vendor/VLCKit.xcframework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		A00000000000000000000009 /* MediaHAHA.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = MediaHAHA.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B00000000000000000000000 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		B00000000000000000000001 /* Catalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalog.swift; sourceTree = "<group>"; };
+		B00000000000000000000002 /* Playback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Playback.swift; sourceTree = "<group>"; };
+		D00000000000000000000004 /* MediaHAHATests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = MediaHAHATests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D0000000000000000000000A /* MediaHAHATests/MilestoneTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaHAHATests/MilestoneTests.swift; sourceTree = "<group>"; };
+		E00000000000000000000001 /* TorrentPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorrentPlayback.swift; sourceTree = "<group>"; };
+		E00000000000000000000003 /* Vendor/Torrentbridge.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Vendor/Torrentbridge.xcframework; sourceTree = "<group>"; };
+		E00000000000000000000004 /* Vendor/VLCKit.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Vendor/VLCKit.xcframework; sourceTree = "<group>"; };
+		F00000000000000000000001 /* Licenses */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Licenses; sourceTree = "<group>"; };
+        900000000000000000000001 /* Assets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		E00000000000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E00000000000000000000005 /* Vendor/Torrentbridge.xcframework in Frameworks */,
+				E00000000000000000000006 /* Vendor/VLCKit.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A00000000000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				F00000000000000000000001 /* Licenses */,
+				E00000000000000000000003 /* Vendor/Torrentbridge.xcframework */,
+				E00000000000000000000004 /* Vendor/VLCKit.xcframework */,
+				D0000000000000000000000A /* MediaHAHATests/MilestoneTests.swift */,
+				A00000000000000000000008 /* MediaHAHA */,
+				A00000000000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A00000000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A00000000000000000000009 /* MediaHAHA.app */,
+				D00000000000000000000004 /* MediaHAHATests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A00000000000000000000008 /* MediaHAHA */ = {
+			isa = PBXGroup;
+			children = (
+				E00000000000000000000001 /* TorrentPlayback.swift */,
+				B00000000000000000000000 /* App.swift */,
+				B00000000000000000000001 /* Catalog.swift */,
+				B00000000000000000000002 /* Playback.swift */,
+                900000000000000000000001 /* Assets */,
+			);
+			path = MediaHAHA;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A00000000000000000000005 /* MediaHAHA */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A0000000000000000000000A /* Build configuration list for PBXNativeTarget "MediaHAHA" */;
+			buildPhases = (
+				A0000000000000000000000B /* Sources */,
+				E00000000000000000000008 /* Frameworks */,
+				E00000000000000000000009 /* Embed Frameworks */,
+				F00000000000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MediaHAHA;
+			productName = MediaHAHA;
+			productReference = A00000000000000000000009 /* MediaHAHA.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D00000000000000000000001 /* MediaHAHATests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D00000000000000000000002 /* Build configuration list for PBXNativeTarget "MediaHAHATests" */;
+			buildPhases = (
+				D00000000000000000000003 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D00000000000000000000008 /* PBXTargetDependency */,
+			);
+			name = MediaHAHATests;
+			productName = MediaHAHATests;
+			productReference = D00000000000000000000004 /* MediaHAHATests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A00000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 2700;
+			};
+			buildConfigurationList = A00000000000000000000002 /* Build configuration list for PBXProject "MediaHAHA" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A00000000000000000000003;
+			productRefGroup = A00000000000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A00000000000000000000005 /* MediaHAHA */,
+				D00000000000000000000001 /* MediaHAHATests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		F00000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F00000000000000000000002 /* Licenses in Resources */,
+                900000000000000000000002 /* Assets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A0000000000000000000000B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E00000000000000000000002 /* TorrentPlayback.swift in Sources */,
+				C00000000000000000000000 /* App.swift in Sources */,
+				C00000000000000000000001 /* Catalog.swift in Sources */,
+				C00000000000000000000002 /* Playback.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D00000000000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D00000000000000000000007 /* MediaHAHATests/MilestoneTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		D00000000000000000000008 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A00000000000000000000005 /* MediaHAHA */;
+			targetProxy = D00000000000000000000009 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		A00000000000000000000006 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+			};
+			name = Debug;
+		};
+		A00000000000000000000007 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+			};
+			name = Release;
+		};
+		A0000000000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = MediaHAHA/Info.plist;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "MediaHAHA connects directly to video peers on your network for on-device torrent playback.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+					"-lresolv",
+					"-lc++",
+					"-lz",
+					"-framework",
+					Security,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mediahaha.mobile;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A0000000000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = MediaHAHA/Info.plist;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "MediaHAHA connects directly to video peers on your network for on-device torrent playback.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+					"-lresolv",
+					"-lc++",
+					"-lz",
+					"-framework",
+					Security,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mediahaha.mobile;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		D00000000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(BUILT_PRODUCTS_DIR)/Torrentbridge.framework/..",
+					"$(BUILT_PRODUCTS_DIR)",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mediahaha.mobile.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MediaHAHA.app/MediaHAHA";
+			};
+			name = Debug;
+		};
+		D00000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(BUILT_PRODUCTS_DIR)/Torrentbridge.framework/..",
+					"$(BUILT_PRODUCTS_DIR)",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mediahaha.mobile.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MediaHAHA.app/MediaHAHA";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A00000000000000000000002 /* Build configuration list for PBXProject "MediaHAHA" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A00000000000000000000006 /* Debug */,
+				A00000000000000000000007 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A0000000000000000000000A /* Build configuration list for PBXNativeTarget "MediaHAHA" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A0000000000000000000000C /* Debug */,
+				A0000000000000000000000D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D00000000000000000000002 /* Build configuration list for PBXNativeTarget "MediaHAHATests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D00000000000000000000005 /* Debug */,
+				D00000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A00000000000000000000001 /* Project object */;
+}

@@ -1,7 +1,7 @@
 import XCTest
 import AVFoundation
 import AVKit
-import MobileVLCKit
+import VLCKit
 @testable import MediaHAHA
 
 @MainActor final class MilestoneTests: XCTestCase {
@@ -19,7 +19,10 @@ import MobileVLCKit
         let session = TorrentPlaybackSession(request: request, library: library, verificationFile: fixture)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene); let controller = UIViewController()
-        window.rootViewController = controller; window.makeKeyAndVisible(); session.player.drawable = controller.view
+        window.rootViewController = controller; window.makeKeyAndVisible()
+        let drawable = PiPDrawable(session: session); drawable.view.frame = controller.view.bounds
+        drawable.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; controller.view.addSubview(drawable.view)
+        session.player.drawable = drawable
         defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
         try await waitUntil("Torrent MKV decodes and exposes multiple tracks", timeout: 45, condition: { session.position > 1 && session.player.hasVideoOut && session.audioTracks.filter { $0.id >= 0 }.count >= 2 && session.subtitleTracks.filter { $0.id >= 0 }.count >= 2 })
         XCTAssertGreaterThan(session.snapshot?.peerBytes ?? 0, 0)
@@ -41,7 +44,10 @@ import MobileVLCKit
         let session = TorrentPlaybackSession(request: request, library: library)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene); let controller = UIViewController()
-        window.rootViewController = controller; window.makeKeyAndVisible(); session.player.drawable = controller.view
+        window.rootViewController = controller; window.makeKeyAndVisible()
+        let drawable = PiPDrawable(session: session); drawable.view.frame = controller.view.bounds
+        drawable.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; controller.view.addSubview(drawable.view)
+        session.player.drawable = drawable
         defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
         try await waitUntil("Natural end starts next-episode countdown", timeout: 20, condition: { session.countdown != nil })
         XCTAssertEqual(session.countdown, 10)
@@ -54,7 +60,10 @@ import MobileVLCKit
         let session = TorrentPlaybackSession(request: TorrentPlaybackRequest(title: "Magnet-only open movie", streams: [stream], episodeID: "public-magnet-test"), library: library)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene); let controller = UIViewController()
-        window.rootViewController = controller; window.makeKeyAndVisible(); session.player.drawable = controller.view
+        window.rootViewController = controller; window.makeKeyAndVisible()
+        let drawable = PiPDrawable(session: session); drawable.view.frame = controller.view.bounds
+        drawable.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; controller.view.addSubview(drawable.view)
+        session.player.drawable = drawable
         defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
         try await waitUntil("Info-hash-only source discovers metadata and plays from peers", timeout: 115, condition: { session.position > 1 && session.player.hasVideoOut })
         XCTAssertNil(session.error)
@@ -70,7 +79,10 @@ import MobileVLCKit
         let session = TorrentPlaybackSession(request: request, library: library)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene); let controller = UIViewController()
-        window.rootViewController = controller; window.makeKeyAndVisible(); session.player.drawable = controller.view
+        window.rootViewController = controller; window.makeKeyAndVisible()
+        let drawable = PiPDrawable(session: session); drawable.view.frame = controller.view.bounds
+        drawable.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; controller.view.addSubview(drawable.view)
+        session.player.drawable = drawable
         defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
         try await waitUntil("Natural completion starts countdown", timeout: 20, condition: { session.countdown != nil })
         session.cancelNext()
@@ -79,6 +91,38 @@ import MobileVLCKit
         session.playNext()
         try await waitUntil("Play now resolves without waiting again", timeout: 5, condition: { session.episodeID == "cancel:2" })
         XCTAssertEqual(resolved, ["cancel:2"])
+    }
+    func testPictureInPictureTorrent() async throws {
+#if targetEnvironment(simulator)
+        throw XCTSkip("Sample-buffer PiP requires physical-device verification")
+#else
+        let library = Library(); library.record("pip-verification", time: 0)
+        let stream = Stream(name: "Open movie", infoHash: "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c", sources: ["tracker:udp://tracker.opentrackr.org:1337/announce"])
+        let session = TorrentPlaybackSession(request: TorrentPlaybackRequest(title: "Picture in Picture verification", streams: [stream], episodeID: "pip-verification"), library: library)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene); let controller = UIViewController()
+        window.rootViewController = controller; window.makeKeyAndVisible()
+        let drawable = PiPDrawable(session: session); drawable.view.frame = controller.view.bounds
+        drawable.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; controller.view.addSubview(drawable.view); session.player.drawable = drawable
+        defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
+        try await waitUntil("Peer-fetched video renders and PiP controller is ready", timeout: 120, condition: { session.position > 2 && session.player.hasVideoOut && session.pictureInPictureReady })
+        session.startPictureInPicture()
+        try await waitUntil("System PiP starts with real torrent video", timeout: 15, condition: { session.pictureInPictureActive })
+        print("MEDIAHAHA_PIP_READY_FOR_HOME")
+        try await waitUntil("User switches to the Home Screen", timeout: 120, condition: { UIApplication.shared.applicationState == .background })
+        let before = session.position
+        try await Task.sleep(for: .seconds(15))
+        XCTAssertTrue(session.pictureInPictureActive)
+        XCTAssertGreaterThan(session.position, before + 5)
+        XCTAssertNil(session.error)
+        XCTAssertGreaterThan(session.snapshot?.peerBytes ?? 0, 0)
+        print("MEDIAHAHA_PIP_BACKGROUND_VERIFIED")
+        try await waitUntil("User returns to MediaHAHA", timeout: 120, condition: { UIApplication.shared.applicationState == .active })
+        let returnedAt = session.position
+        try await Task.sleep(for: .seconds(3))
+        XCTAssertGreaterThan(session.position, returnedAt)
+        print("MEDIAHAHA_PIP_RETURN_VERIFIED")
+#endif
     }
     func testPlaybackClock() {
         XCTAssertEqual(PlaybackClock.string(19), "0:19")
@@ -109,7 +153,10 @@ import MobileVLCKit
         let session = TorrentPlaybackSession(request: request, library: library, verificationFile: fixture, downloads: downloads)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene); let controller = UIViewController()
-        window.rootViewController = controller; window.makeKeyAndVisible(); session.player.drawable = controller.view
+        window.rootViewController = controller; window.makeKeyAndVisible()
+        let drawable = PiPDrawable(session: session); drawable.view.frame = controller.view.bounds
+        drawable.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; controller.view.addSubview(drawable.view)
+        session.player.drawable = drawable
         defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
         try await waitUntil("Actual peer-fetched video decodes on iPad", timeout: 40, condition: { session.position > 0.5 && session.player.hasVideoOut })
         XCTAssertGreaterThan(session.snapshot?.peerBytes ?? 0, 0)
@@ -140,7 +187,10 @@ import MobileVLCKit
         let session = TorrentPlaybackSession(request: request, library: library)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene); let controller = UIViewController()
-        window.rootViewController = controller; window.makeKeyAndVisible(); session.player.drawable = controller.view
+        window.rootViewController = controller; window.makeKeyAndVisible()
+        let drawable = PiPDrawable(session: session); drawable.view.frame = controller.view.bounds
+        drawable.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; controller.view.addSubview(drawable.view)
+        session.player.drawable = drawable
         defer { session.stop(); window.isHidden = true; window.rootViewController = nil }
         try await waitUntil("Public torrent yields real decoded video", timeout: 115, condition: { session.position > 1 && session.player.hasVideoOut })
         XCTAssertNil(session.error)

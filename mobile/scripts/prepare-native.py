@@ -25,11 +25,10 @@ for name in ['gomobile','gobind']:
     subprocess.run([str(tools/'go/bin/go'),'install','golang.org/x/mobile/cmd/'+name+'@'+version],env=env,check=True)
 vendor=root/'mobile/Vendor'
 vendor.mkdir(exist_ok=True)
-if not (vendor/'MobileVLCKit.xcframework').exists():
-    import shutil
-    with tarfile.open(archive('vlc','MobileVLCKit-3.7.3.tar.xz')) as bundle:
-        members=[m for m in bundle if m.name.startswith('MobileVLCKit-binary/MobileVLCKit.xcframework/')]
-        bundle.extractall(tools,members=members)
-    shutil.move(str(tools/'MobileVLCKit-binary/MobileVLCKit.xcframework'),vendor/'MobileVLCKit.xcframework')
+if not (vendor/'VLCKit.xcframework').exists():
+    import zipfile
+    with zipfile.ZipFile(archive('vlc','VLCKit-4.0-20260929-1631.zip')) as bundle:
+        members=[name for name in bundle.namelist() if name.startswith('VLCKit.xcframework/')]
+        bundle.extractall(vendor,members=members)
 subprocess.run([str(root/'mobile/scripts/build-torrent.sh')],env=env,check=True)
 print('Native dependencies ready; open mobile/MediaHAHA.xcodeproj')

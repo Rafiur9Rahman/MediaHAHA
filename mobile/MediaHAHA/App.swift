@@ -221,7 +221,7 @@ struct OfflineDetailView: View {
 
 struct AboutView: View {
     private var licenses: String {
-        let names = ["Go-BSD", "anacrolix-torrent-MPL-2.0", "MobileVLCKit-LGPL-2.1", "Go-dependency-notices"]
+        let names = ["Go-BSD", "anacrolix-torrent-MPL-2.0", "VLCKit-LGPL-2.1", "Go-dependency-notices"]
         return names.compactMap { name in
             guard let url = Bundle.main.url(forResource: name, withExtension: "txt", subdirectory: "Licenses"), let content = try? String(contentsOf: url, encoding: .utf8) else { return nil }
             return name + "\n\n" + content
@@ -231,7 +231,7 @@ struct AboutView: View {
         VStack(alignment: .leading, spacing: 22) {
             Text("MediaHAHA").font(.largeTitle.bold())
             Text("Independent playback on iPad and iPhone").foregroundStyle(.secondary)
-            Text("Torrent playback uses the embedded anacrolix/torrent engine and VideoLAN’s MobileVLCKit. No desktop companion or paid debrid service is required.")
+            Text("Torrent playback uses the embedded anacrolix/torrent engine and VideoLAN’s VLCKit. No desktop companion or paid debrid service is required.")
             NavigationLink("Open source licenses") { ScrollView { Text(licenses).font(.system(.footnote, design: .monospaced)).textSelection(.enabled).padding(24) }.navigationTitle("Licenses") }
             Link("Torrent engine source · MPL-2.0", destination: URL(string: "https://github.com/anacrolix/torrent/tree/v1.61.0")!)
             Link("VideoLAN player source · LGPL-2.1", destination: URL(string: "https://code.videolan.org/videolan/VLCKit/-/tree/319ed2c0")!)

@@ -8,10 +8,9 @@
     "version": "v0.0.0-20261011034528-197770444867"
   },
   "vlc": {
-    "version": "MobileVLCKit 3.7.3",
-    "url": "https://download.videolan.org/cocoapods/prod/MobileVLCKit-3.7.3-319ed2c0-79128878.tar.xz",
-    "sha256": "0d04059906962ddc9a7bd1ebaa12e1f9ae85eb2466116a97a2f46886dd27a0a9",
-    "vlckitRevision": "319ed2c0",
-    "vlcRevision": "79128878"
+    "version": "VLCKit 4 development build 20260929-1631",
+    "url": "https://download.videolan.org/cocoapods/unstable/VLCKit-4.0-20260929-1631.zip",
+    "sha256": "f37c8dbdd4427d1a3f5d75dc4b8bd1ae863cef4426f9a405a2fd1c5c9012f1fb",
+    "packageManifest": "https://github.com/videolan/vlckit/blob/master/Package.swift"
   }
 }
