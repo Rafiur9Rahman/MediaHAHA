@@ -1,6 +1,20 @@
 import SwiftUI
 import AVKit
 
+enum PlaybackClock {
+    static func string(_ seconds: Double) -> String {
+        let value = seconds.isFinite ? Int(max(0, min(seconds, 359999))) : 0
+        let hours = value / 3600, minutes = value / 60 % 60, remainder = value % 60
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, remainder) : String(format: "%d:%02d", minutes, remainder)
+    }
+}
+struct PlayerGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) { content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24)) }
+        else { content.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24)) }
+    }
+}
+
 struct PlaybackRequest: Identifiable {
     let id = UUID()
     let title: String
@@ -90,7 +104,7 @@ struct PlaybackRequest: Identifiable {
 struct NativePlayer: UIViewControllerRepresentable {
     let player: AVPlayer
     func makeUIViewController(context: Context) -> AVPlayerViewController {
-        let controller = AVPlayerViewController(); controller.player = player; controller.showsPlaybackControls = true
+        let controller = AVPlayerViewController(); controller.player = player; controller.showsPlaybackControls = true; controller.allowsPictureInPicturePlayback = true; controller.canStartPictureInPictureAutomaticallyFromInline = true
         return controller
     }
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) { }
@@ -122,7 +136,7 @@ struct PlayerContent: View {
                 Button(session.paused ? "Resume" : "Pause") { session.togglePause() }.accessibilityIdentifier("playPause")
                 Button("Forward 10s") { session.seek(session.position + 10) }
             }.buttonStyle(.bordered)
-            Text("\(Int(session.position)) / \(Int(session.duration)) seconds").font(.caption.monospacedDigit()).accessibilityIdentifier("playbackTime")
+            Text("\(PlaybackClock.string(session.position)) / \(PlaybackClock.string(session.duration))").font(.caption.monospacedDigit()).accessibilityIdentifier("playbackTime")
             if let count = session.countdown {
                 VStack { Text("Next episode in \(count) seconds").font(.headline); HStack { Button("Play now") { session.playNext() }; Button("Cancel autoplay") { session.cancelNext() } } }.padding().background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 16))
             }

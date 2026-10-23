@@ -15,14 +15,14 @@ python3 mobile/scripts/prepare-native.py
 
 Then open `mobile/MediaHAHA.xcodeproj`, choose the shared **MediaHAHA** scheme and an iPad simulator, and Run. Native dependencies are generated under ignored `mobile/Vendor/`; they are intentionally not committed. The preparation script verifies archive SHA-256 hashes against `mobile/dependencies.json`. Allow several GB of build space; the official player archive is about 264 MB and includes device and simulator slices.
 
-- **Movies / TV Shows / Anime → title → season/episode → Play**. Browsing and episode selection do not start playback. On iPad the sidebar stays beside the content; iPhone uses the back/sidebar button.
+- **Movies / TV Shows / Anime → title → tap an episode to play**, or press Play for a movie/the selected episode. Browsing and episode selection do not start playback. On iPad the sidebar stays beside the content; iPhone uses the back/sidebar button.
 - Anime’s source and Sub/Dub menu is at the top right. Watchlisted anime retains its source/audio lane. Availability checks the first episode of up to eight titles, not every episode.
 - **Torrent Lab → Play torrent** plays Blender’s public Big Buck Bunny torrent through the same embedded engine and decoder used for provider torrent releases. It is labelled test content and never substituted for a catalog title.
 - **Playback Lab** retains the Apple HLS/AVPlayer test path.
 - **Downloads** accepts direct HTTPS MP4/M4V/MOV URLs. Completed movies open details before Play and use local files.
 - **About → Open source licenses** contains the bundled runtime/library notices.
 
-No signing account is needed for Simulator. Physical-device signing remains a later step with the user's Apple Account/Personal Team. No team ID, account credentials or signing assets are committed. No paid membership, App Store publication or TestFlight upload has been performed.
+No signing account is needed for Simulator. The app was installed with free Personal Team signing and opened successfully on a physical iPad Pro 11-inch (M4), iPadOS 26.6.2, on 23 October 2026. In Xcode, select the blue project → MediaHAHA target → Signing & Capabilities → Automatically manage signing → your Personal Team, then choose the connected iPad and Run. Sign in under Xcode Settings → Apple Accounts. Trust the developer under iPad Settings → General → VPN & Device Management if requested. Free development profiles need periodic renewal through Xcode. No team ID, account credentials or signing assets are committed. No paid membership, App Store publication or TestFlight upload has been performed.
 
 ## How the main playback limitation is fixed
 
@@ -47,15 +47,18 @@ Native Go framework source is in `TorrentEngine/`, compiled with `gomobile` for 
 - HTTPS sources are preferred; 1080p/720p releases are ranked ahead of 4K. Duplicate candidates are removed. Up to eight candidates are tried once; the final failure has an explicit retry action.
 - Torrent metadata has a 60-second timeout. A playing source that stops advancing for 35 seconds fails over. A deliberate pause and a deliberate file-selection wait do **not** trigger fallback.
 - Reader demand and an 8 MiB read-ahead window prioritize the current position. HTTP range seeks request the corresponding pieces, including container indexes near the end of a file. This is not a transcode pipeline.
-- The full-screen player has pause/resume, scrubbing, ten-second seeks, audio/subtitle menus, a fullscreen layout toggle and a persistent Back to browsing control. Selection menus reflect tracks actually exposed by the file.
+- Playback fills the screen immediately. Tap the video to reveal/hide glass controls; controls auto-hide after five seconds while playing. Controls include pause/resume, scrubbing, ten-second seeks, audio/subtitle menus and a Back to browsing button. Time uses m:ss or h:mm:ss. Native Liquid Glass is used on iPadOS/iOS 26+ with a material fallback on older systems. Title details now include larger poster artwork. Selection menus reflect tracks actually exposed by the file.
 - TV/anime auto-next resolves fresh sources for the actual next episode after a ten-second countdown, with Play now and Cancel autoplay. It does not reuse the previous episode’s URLs or file index.
 - Watchlists and per-video progress are stored locally. Closing playback stops the engine/server and removes its dedicated temporary cache. Abandoned session caches are removed on the next launch. The persistent Downloads library is separate.
-- Backgrounding the app closes active torrent playback and offers an explicit retry on return. Background torrent transfer and VLC Picture in Picture are not implemented.
+- Brief app switches pause the video while retaining the engine and received torrent pieces. Returning resumes playback with a stall grace period. iPadOS may suspend the process/network; this is not continuous background transfer. VLC Picture in Picture is still unimplemented: the bundled 3.7.3 headers have no PiP interface; upstream [VLCKit 4 release notes](https://github.com/videolan/vlckit/blob/master/NEWS) add PiP with renderer, track and clock API changes. That migration and actual-device PiP validation remain required. AVPlayer-only paths allow automatic PiP, but this does not provide PiP for torrent/MKV VLC playback.
+- **Save Offline** in a torrent player requests the complete selected file. Progress is shown in the controls. Keep the app open. Only a fully hash-verified video is copied into persistent Downloads; incomplete/sparse buffers are never listed as playable offline videos. Downloads reopen with VLC, including MKV. Long-press a saved title to delete it. Saving requires room for both the buffer and persistent copy. Closing playback before completion cancels the save.
 - Files larger than available storage minus a 256 MiB reserve are skipped. Torrent streaming retains received data until the session closes; it can need space approaching the selected file’s size.
 
 ## Validation
 
-Tested on **iPad Pro 11-inch (M5), iOS 27.0**, built with Xcode 27.1 (27A9275) and its current SDK. The installed iOS 27.1 runtime advertises only iPhone Duo support and rejects creating an iPad device. Therefore this milestone does not claim an iPad 27.1 runtime test. Physical-device testing is still pending.
+Tested on **iPad Pro 11-inch (M5), iOS 27.0**, built with Xcode 27.1 (27A9275) and its current SDK. The installed iOS 27.1 runtime advertises only iPhone Duo support and rejects creating an iPad device. Therefore this milestone does not claim an iPad 27.1 runtime test. Physical-device install/launch and user-reported real catalog playback succeeded on iPad Pro M4 / iPadOS 26.6.2; the revised controls and offline workflow still need hands-on device confirmation.
+
+Follow-up validation on 23 October: **15 simulator tests passed, zero failures**, including formatted time labels and a peer-fetched video saved to Downloads with byte-for-byte comparison. The Go peer-transfer/export test also passes and confirms the persistent copy survives engine/cache cleanup. The final storage checks and browse presentation are rebuilt and checked separately. Hands-on floating PiP remains pending.
 
 Evidence from 22–23 October 2026:
 
@@ -108,11 +111,11 @@ The pure-Swift torrent alternative was inspected but not adopted; its streaming/
 | Individual releases | A torrent may have no reachable peers, incomplete metadata, an invalid file mapping or an unsupported codec. Fallback improves availability; it cannot guarantee every title. Trackers and peers can be blocked by a network. No paid service is assumed. |
 | Catalog/anime | No pagination; anime availability checks the first episode of eight titles. Unknown-language anime releases remain excluded from Sub/Dub results. Dual-audio releases may require choosing the desired audio track in the player; the browse lane does not guarantee the file’s default track language. Provider-hosted header-dependent/DRM streams are unsupported. |
 | Broad codecs | MKV with multiple tracks is tested; 4K/HDR/Dolby Vision, unusual codecs, ASS/CJK font rendering and device hardware acceleration are not comprehensively validated. No on-device video transcoding. |
-| Offline torrents | Playback caches are temporary. Persistent torrent downloads, resume across app restarts and download storage management are separate work. |
+| Offline torrents | Explicit foreground Save Offline is implemented. Incomplete saves are cancelled when playback closes; no resumable/background torrent download queue. Uses a verified copy, temporarily requiring double storage. |
 | Direct downloads | Foreground HTTPS MP4/M4V/MOV only; no byte progress, restart resume, background session, HLS/DASH persistence or authenticated/header-dependent download support. Keep the app open until completion. |
 | YouTube | Desktop yt-dlp/Node processes remain unported. An official [IFrame player](https://developers.google.com/youtube/iframe_api_reference) approach still needs independent validation. No working YouTube tab is claimed. |
 | Sound boost | No desktop-style 300% booster. A separate limited DSP path and device tests would be needed. |
 | Library | Local only; no Windows migration, cloud sync or Continue Watching shelf. App removal deletes local data. |
-| Device/OS | arm64 builds only. iPad Simulator 27.0 tested; installed 27.1 Simulator cannot host an iPad. Physical-device signing and testing remain pending. |
+| Device/OS | arm64 builds only. iPad Simulator 27.0 tested; installed 27.1 Simulator cannot host an iPad. Free Personal Team installation/launch and user-reported video playback succeeded on physical iPad M4 / iPadOS 26.6.2. Long sessions, PiP and thermal/memory validation remain pending. |
 
 The repository remains private. `tools/gh` is an ignored local GitHub CLI installation using browser-authorized authentication; do not commit credentials, cookies, signing assets, downloaded media, native framework binaries or build products.

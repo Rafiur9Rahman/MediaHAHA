@@ -119,3 +119,10 @@ On-video volume slider now uses a physical mouse bridge in the Windows video hos
 ### iPad native torrent milestone
 
 The mobile app now compiles anacrolix/torrent as an iOS XCFramework and uses the official stable MobileVLCKit 3.7.3 dynamic framework for catalog/torrent playback. Provider hashes/file indexes are routed to a hash-verifying engine and authenticated loopback range server inside the iPad process. No PC, external server or paid debrid service is needed. Read `mobile/README.md` and run `python3 mobile/scripts/prepare-native.py` before building a fresh clone; native binaries remain ignored. Public magnet-only torrent playback, peer transfer, MKV tracks and playback lifecycle tests are part of the simulator suite. iPad testing uses iOS 27.0 because the installed 27.1 runtime supports only iPhone Duo. Device signing remains unconfigured.
+
+
+## Physical iPad feedback follow-up — 23 October 2026
+
+Free Personal Team installation and launch succeeded on the user's iPad Pro 11-inch M4, iPadOS 26.6.2. The user confirmed real video playback and requested native playback controls, readable timestamps, episode tap-to-play, PiP, offline storage and an Infuse-inspired glass design.
+
+The follow-up replaces the boxed torrent player with a fullscreen video surface and auto-hiding Liquid Glass controls, m:ss/h:mm:ss timestamps and direct episode playback. Short app switches retain the torrent engine/cache instead of destroying the session. Save Offline requests the complete selected video, verifies completion before copying to persistent Downloads, and supports VLC offline replay including MKV. No uninterrupted background transfer or torrent PiP is claimed. Bundled VLC 3.7.3 has no exposed PiP drawable interface; upstream VLCKit 4 adds it with substantial API migration and needs independent validation. See mobile README. Personal signing team configuration stays local and must not be committed.

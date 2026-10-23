@@ -180,6 +180,46 @@ func (e *Engine) SelectFile(index int) (string, error) {
 	// Seeking creates a new range reader and prioritizes the new position.
 	return fmt.Sprintf("http://%s/%s/video%s", e.listener.Addr().String(), e.token, ext), nil
 }
+
+// DownloadSelected prioritizes the whole selected video for an explicit offline save.
+func (e *Engine) DownloadSelected() error {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if e.closed || e.selected == nil {
+		return errors.New("no selected video")
+	}
+	e.selected.Download()
+	return nil
+}
+
+// ExportSelected copies only a complete, hash-verified file, never a sparse cache.
+// Hold the session lock so Close cannot remove the source during the copy.
+func (e *Engine) ExportSelected(destination string) error {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	f := e.selected
+	if e.closed || f == nil || f.BytesCompleted() != f.Length() {
+		return errors.New("video is not fully downloaded")
+	}
+	reader := f.NewReader()
+	defer reader.Close()
+	out, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = io.CopyN(out, reader, f.Length())
+	closeErr := out.Close()
+	if err != nil {
+		os.Remove(destination)
+		return err
+	}
+	if closeErr != nil {
+		os.Remove(destination)
+		return closeErr
+	}
+	return nil
+}
+
 func isVideo(ext string) bool {
 	switch ext {
 	case ".mkv", ".mp4", ".m4v", ".mov", ".avi", ".webm", ".ts":

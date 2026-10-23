@@ -37,6 +37,11 @@ enum TorrentInput {
         parts.queryItems = [URLQueryItem(name: "xt", value: "urn:btih:" + hash)] + (trackers.isEmpty ? defaults : trackers).filter { ["udp", "https", "http"].contains(URL(string: $0)?.scheme ?? "") }.map { URLQueryItem(name: "tr", value: $0) }
         return parts.string
     }
+    static func offlineURL(_ stream: Stream) -> URL? {
+        guard let raw = stream.url, let url = URL(string: raw), url.isFileURL else { return nil }
+        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("OfflineMovies").standardizedFileURL.path + "/"
+        return url.standardizedFileURL.path.hasPrefix(root) ? url : nil
+    }
     static func ranked(_ sources: [Stream]) -> [Stream] {
         var seen = Set<String>()
         let unique = sources.filter { source in
@@ -56,7 +61,7 @@ enum TorrentInput {
         return unique.enumerated().sorted { score($0.element) == score($1.element) ? $0.offset < $1.offset : score($0.element) < score($1.element) }.map(\.element)
     }
     static func isSupported(_ stream: Stream) -> Bool {
-        magnet(stream) != nil || ProviderAPI.playableURL(stream) != nil
+        magnet(stream) != nil || ProviderAPI.playableURL(stream) != nil || offlineURL(stream) != nil
     }
     static func preferredFile(_ files: [TorrentFile], source: Stream) -> TorrentFile? {
         if let index = source.fileIdx { return files.first { $0.index == index && $0.isVideo } }
@@ -77,6 +82,13 @@ enum TorrentInput {
 }
 @MainActor final class TorrentPlaybackSession: NSObject, ObservableObject {
     let player = SharedVLCBackend.player
+    @Published var offlineStatus: String?
+    @Published var savingOffline = false
+    private var savedOffline = false
+    private var exportingOffline = false
+    private var selectedVideo: TorrentFile?
+    private weak var downloads: Downloads?
+    private var backgroundWasPlaying = false
     @Published var loading = true
     @Published var status = "Opening source…"
     @Published var error: String?
@@ -117,9 +129,11 @@ enum TorrentInput {
         guard request.resolveNext != nil, let index = request.episodes.firstIndex(where: { $0.id == episodeID }), request.episodes.indices.contains(index + 1) else { return nil }
         return request.episodes[index + 1]
     }
-    init(request: TorrentPlaybackRequest, library: Library, verificationFile: URL? = nil) {
+    init(request: TorrentPlaybackRequest, library: Library, verificationFile: URL? = nil, downloads: Downloads? = nil) {
         self.request = request; self.library = library; streams = Array(TorrentInput.ranked(request.streams).prefix(8)); episodeID = request.episodeID
         super.init()
+        self.downloads = downloads
+        try? AVAudioSession.sharedInstance().setActive(true)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         resumeAt = library.progress[episodeID] ?? 0
         if let verificationFile { prepareEngine { engine in try engine.startVerificationPeer(verificationFile.path) } }
@@ -132,7 +146,8 @@ enum TorrentInput {
         guard let source = currentSource else { loading = false; error = "No playable source remains. Try another source or episode."; return }
         sourceNumber = sourceIndex + 1; status = "Connecting to source \(sourceNumber)…"; loading = true; error = nil; paused = false; ended = false
         openingAt = Date(); advancedAt = Date(); appliedResume = false; lastTime = -1; duration = 0; position = 0
-        if let magnet = TorrentInput.magnet(source) {
+        if let local = TorrentInput.offlineURL(source) { startVideo(local) }
+        else if let magnet = TorrentInput.magnet(source) {
             prepareEngine { engine in try engine.addMagnet(magnet) }
         } else if let url = ProviderAPI.playableURL(source), url.pathExtension.lowercased() == "torrent" {
             let token = generation
@@ -174,7 +189,7 @@ enum TorrentInput {
             let raw = engine.selectFile(file.index, error: &selectionError)
             if let selectionError { throw selectionError }
             guard let url = URL(string: raw) else { throw URLError(.badURL) }
-            choices = []; awaitingMetadata = false; status = "Buffering \(URL(fileURLWithPath: file.name).lastPathComponent)…"; startVideo(url)
+            selectedVideo = file; choices = []; awaitingMetadata = false; status = "Buffering \(URL(fileURLWithPath: file.name).lastPathComponent)…"; startVideo(url)
         } catch { failSource("Could not select this video file.") }
     }
     private func startVideo(_ url: URL) {
@@ -199,7 +214,13 @@ enum TorrentInput {
             return
         }
         if nextResolving || error != nil { return }
-        if let engine { snapshot = try? JSONDecoder().decode(TorrentSnapshot.self, from: Data(engine.snapshot().utf8)) }
+        if let engine {
+            snapshot = try? JSONDecoder().decode(TorrentSnapshot.self, from: Data(engine.snapshot().utf8))
+            if savingOffline, let snapshot, snapshot.total > 0 {
+                offlineStatus = "Saving offline · \(Int(min(1, Double(snapshot.completed) / Double(snapshot.total)) * 100))%"
+                if snapshot.completed == snapshot.total { finishOfflineSave(engine) }
+            }
+        }
         if awaitingMetadata {
             if let data = snapshot, data.metadata {
                 let videos = data.files.filter(\.isVideo)
@@ -282,13 +303,51 @@ enum TorrentInput {
             }
         }
         snapshot = nil; choices = []; awaitingMetadata = false; nextResolving = false
+        selectedVideo = nil; savingOffline = false; savedOffline = false; exportingOffline = false; offlineStatus = nil
         if let old = engine { engine = nil; Task.detached { old.close() } }
     }
+    func saveOffline() {
+        guard !savingOffline, !savedOffline, let engine, selectedVideo != nil, downloads != nil else { return }
+        let available = (try? FileManager.default.attributesOfFileSystem(forPath: downloads!.directory.path)[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
+        if let file = selectedVideo, available > 0 && available < file.length * 2 + 256 * 1024 * 1024 {
+            offlineStatus = "Offline save needs space for both the torrent buffer and saved video."; return
+        }
+        do { try engine.downloadSelected(); savingOffline = true; offlineStatus = "Downloading for offline · keep the app open" }
+        catch { offlineStatus = "Could not start offline save: " + error.localizedDescription }
+    }
+    private func finishOfflineSave(_ engine: TorrentbridgeEngine) {
+        guard !exportingOffline, let file = selectedVideo, let downloads else { return }
+        exportingOffline = true
+        let token = generation, id = UUID()
+        let name = id.uuidString + "." + URL(fileURLWithPath: file.name).pathExtension
+        let destination = downloads.directory.appendingPathComponent(name)
+        let savedTitle = request.title + (request.episodes.first(where: { $0.id == episodeID }).map { " · S\($0.season ?? 1) E\($0.episode ?? 1)" } ?? "")
+        Task { [weak self] in
+            do {
+                try await Task.detached(priority: .utility) { try engine.exportSelected(destination.path) }.value
+                try downloads.register(id: id, title: savedTitle, filename: name)
+                guard let self, self.generation == token else { return }
+                self.savingOffline = false; self.savedOffline = true; self.offlineStatus = "Saved in Downloads"
+            } catch {
+                guard let self, self.generation == token else { return }
+                self.savingOffline = false; self.exportingOffline = false; self.offlineStatus = "Offline save failed: " + error.localizedDescription
+            }
+        }
+    }
+    var canSaveOffline: Bool { engine != nil && selectedVideo != nil && !savedOffline && !savingOffline }
     func suspend() {
         guard active else { return }
-        if !ended && position > 0 { library.record(episodeID, time: position); resumeAt = position }
-        countdown = nil; cleanupSource(); loading = false; paused = true
-        error = "Playback stopped while MediaHAHA was in the background. Tap Try sources again to resume."
+        backgroundWasPlaying = !paused && !ended
+        // Preserve the engine and received pieces. iOS may suspend networking;
+        // this is a short-switch recovery path, not background download support.
+        if backgroundWasPlaying { player.pause() }
+        advancedAt = Date(); seekingUntil = .distantFuture
+    }
+    func resumeFromBackground() {
+        guard active else { return }
+        advancedAt = Date(); seekingUntil = Date().addingTimeInterval(15)
+        if backgroundWasPlaying { player.play() }
+        backgroundWasPlaying = false
     }
     func stop() {
         guard active else { return }
@@ -307,55 +366,90 @@ struct TorrentPlayerScreen: View {
     let request: TorrentPlaybackRequest
     @EnvironmentObject var library: Library
     @Environment(\.dismiss) private var dismiss
-    var body: some View { TorrentPlayerContent(request: request, library: library) { dismiss() } }
+    @EnvironmentObject var downloads: Downloads
+    var body: some View { TorrentPlayerContent(request: request, library: library, downloads: downloads) { dismiss() } }
 }
 struct TorrentPlayerContent: View {
     @StateObject private var session: TorrentPlaybackSession
-    @State private var fullscreen = false
+    @State private var controlsVisible = true
+    @State private var hideTask: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
     let close: () -> Void
     let request: TorrentPlaybackRequest
-    init(request: TorrentPlaybackRequest, library: Library, close: @escaping () -> Void) {
-        self.request = request; self.close = close; _session = StateObject(wrappedValue: TorrentPlaybackSession(request: request, library: library))
+    init(request: TorrentPlaybackRequest, library: Library, downloads: Downloads, close: @escaping () -> Void) {
+        self.request = request; self.close = close; _session = StateObject(wrappedValue: TorrentPlaybackSession(request: request, library: library, downloads: downloads))
+    }
+    private func showControls() {
+        controlsVisible = true; hideTask?.cancel()
+        hideTask = Task {
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled && !session.paused && !session.loading { withAnimation { controlsVisible = false } }
+        }
     }
     var body: some View {
-        VStack(spacing: fullscreen ? 0 : 14) {
-            HStack {
-                Button { session.stop(); close() } label: { Label("Back to browsing", systemImage: "chevron.left") }
-                Spacer()
-                if !fullscreen { Text(request.title).font(.headline).lineLimit(1) }
-                Spacer()
-                Button { fullscreen.toggle() } label: { Image(systemName: fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }.accessibilityLabel(fullscreen ? "Exit fullscreen" : "Fullscreen")
-            }.padding().background(.black.opacity(0.8))
-            ZStack {
-                VLCSurface(player: session.player)
-                if session.loading { VStack(spacing: 12) { ProgressView(); Text(session.status); if let snapshot = session.snapshot { Text("\(snapshot.peers) peers · \(ByteCountFormatter.string(fromByteCount: snapshot.completed, countStyle: .file)) buffered").font(.caption) } }.padding(24).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18)).allowsHitTesting(false) }
-                if !session.choices.isEmpty {
-                    ScrollView { VStack(alignment: .leading, spacing: 14) { Text("Choose video").font(.title2.bold()); ForEach(session.choices) { file in Button { session.selectFile(file) } label: { VStack(alignment: .leading) { Text(URL(fileURLWithPath: file.name).lastPathComponent); Text(ByteCountFormatter.string(fromByteCount: file.length, countStyle: .file)).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity, alignment: .leading).padding() }.buttonStyle(.bordered) } }.padding() }.frame(maxWidth: 700).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18)).padding()
-                }
-                if let error = session.error { VStack(spacing: 18) { Image(systemName: "exclamationmark.triangle").font(.largeTitle); Text(error).multilineTextAlignment(.center); Button("Try sources again") { session.retry() } }.padding(28).frame(maxWidth: 600).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18)) }
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VLCSurface(player: session.player).ignoresSafeArea()
+            Color.clear.contentShape(Rectangle()).onTapGesture {
+                withAnimation { controlsVisible.toggle() }
+                if controlsVisible { showControls() }
             }
-            if !fullscreen {
-                VStack(spacing: 14) {
-                    if session.duration > 0 { Slider(value: Binding(get: { session.position }, set: { session.seek($0) }), in: 0...max(session.duration, 1)).accessibilityLabel("Seek video") }
-                    HStack {
-                        Text("\(Int(session.position)) / \(Int(session.duration)) seconds").monospacedDigit().font(.caption)
-                        Spacer(); Text("Source \(session.sourceNumber)").font(.caption).foregroundStyle(.secondary)
-                    }
-                    HStack(spacing: 28) {
-                        Button { session.seek(max(0, session.position - 10)) } label: { Image(systemName: "gobackward.10") }.accessibilityLabel("Back ten seconds")
-                        Button { session.togglePause() } label: { Image(systemName: session.paused ? "play.fill" : "pause.fill").font(.title2) }.accessibilityLabel(session.paused ? "Resume" : "Pause")
-                        Button { session.seek(session.position + 10) } label: { Image(systemName: "goforward.10") }.accessibilityLabel("Forward ten seconds")
-                        Spacer()
-                        Menu { ForEach(session.audioTracks) { track in Button(track.name) { session.player.currentAudioTrackIndex = track.id } } } label: { Label("Audio", systemImage: "speaker.wave.2") }.disabled(session.audioTracks.isEmpty)
-                        Menu { Button("Off") { session.player.currentVideoSubTitleIndex = -1 }; ForEach(session.subtitleTracks) { track in Button(track.name) { session.player.currentVideoSubTitleIndex = track.id } } } label: { Label("Subtitles", systemImage: "captions.bubble") }
-                    }.buttonStyle(.bordered)
-                }.padding(.horizontal, 24).padding(.bottom)
-            } else { Button(session.paused ? "Resume" : "Pause") { session.togglePause() }.padding(10) }
-            if let count = session.countdown { HStack { Text("Next episode in \(count) seconds"); Button("Play now") { session.playNext() }; Button("Cancel autoplay") { session.cancelNext() } }.padding().background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 16)) }
-        }.background(.black).tint(lime).onDisappear { session.stop() }.onChange(of: scenePhase) { _, phase in if phase == .background { session.suspend() } }
+            if session.loading {
+                VStack(spacing: 12) {
+                    ProgressView(); Text(session.status)
+                    if let snapshot = session.snapshot { Text("\(snapshot.peers) peers · \(ByteCountFormatter.string(fromByteCount: snapshot.completed, countStyle: .file)) buffered").font(.caption) }
+                }.padding(24).modifier(PlayerGlass()).allowsHitTesting(false)
+            }
+            if !session.choices.isEmpty {
+                ScrollView { VStack(alignment: .leading, spacing: 14) {
+                    Text("Choose video").font(.title2.bold())
+                    ForEach(session.choices) { file in Button { session.selectFile(file) } label: {
+                        VStack(alignment: .leading) { Text(URL(fileURLWithPath: file.name).lastPathComponent); Text(ByteCountFormatter.string(fromByteCount: file.length, countStyle: .file)).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity, alignment: .leading).padding()
+                    }.buttonStyle(.bordered) }
+                }.padding() }.frame(maxWidth: 700).modifier(PlayerGlass()).padding(70)
+            }
+            if let error = session.error {
+                VStack(spacing: 18) { Image(systemName: "exclamationmark.triangle").font(.largeTitle); Text(error).multilineTextAlignment(.center); Button("Try sources again") { session.retry() } }.padding(28).frame(maxWidth: 600).modifier(PlayerGlass()).padding(70)
+            }
+            if controlsVisible || session.paused || session.error != nil || session.countdown != nil || !session.choices.isEmpty {
+                VStack {
+                    HStack(spacing: 20) {
+                        Button { session.stop(); close() } label: { Image(systemName: "chevron.down").font(.title2).frame(width: 44, height: 44) }.accessibilityLabel("Back to browsing")
+                        Text(request.title).font(.headline).lineLimit(1); Spacer()
+                        if session.canSaveOffline { Button { session.saveOffline(); showControls() } label: { Label("Save Offline", systemImage: "arrow.down.circle") } }
+                    }.padding(12).modifier(PlayerGlass())
+                    Spacer()
+                    if let count = session.countdown { HStack { Text("Next episode in \(count) seconds"); Button("Play now") { session.playNext() }; Button("Cancel autoplay") { session.cancelNext() } }.padding().modifier(PlayerGlass()) }
+                    VStack(spacing: 16) {
+                        HStack(spacing: 36) {
+                            Spacer()
+                            Button { session.seek(max(0, session.position - 10)); showControls() } label: { Image(systemName: "gobackward.10") }.accessibilityLabel("Back ten seconds")
+                            Button { session.togglePause(); showControls() } label: { Image(systemName: session.paused ? "play.fill" : "pause.fill").font(.largeTitle) }.accessibilityLabel(session.paused ? "Resume" : "Pause")
+                            Button { session.seek(session.position + 10); showControls() } label: { Image(systemName: "goforward.10") }.accessibilityLabel("Forward ten seconds")
+                            Spacer()
+                        }.font(.title2).buttonStyle(.plain)
+                        if session.duration > 0 { Slider(value: Binding(get: { min(session.position, session.duration) }, set: { session.seek($0); showControls() }), in: 0...max(session.duration, 1)).accessibilityLabel("Seek video") }
+                        HStack {
+                            Text("\(PlaybackClock.string(session.position)) / \(PlaybackClock.string(session.duration))").monospacedDigit()
+                            Spacer()
+                            Menu { ForEach(session.audioTracks) { track in Button(track.name) { session.player.currentAudioTrackIndex = track.id } } } label: { Image(systemName: "speaker.wave.2") }.accessibilityLabel("Audio tracks").disabled(session.audioTracks.isEmpty)
+                            Menu { Button("Off") { session.player.currentVideoSubTitleIndex = -1 }; ForEach(session.subtitleTracks) { track in Button(track.name) { session.player.currentVideoSubTitleIndex = track.id } } } label: { Image(systemName: "captions.bubble") }.accessibilityLabel("Subtitles")
+                        }.font(.subheadline)
+                        if let status = session.offlineStatus { Text(status).font(.caption).foregroundStyle(lime) }
+                    }.padding(24).modifier(PlayerGlass())
+                }.padding(20).transition(.opacity)
+            }
+        }.tint(lime).statusBarHidden().persistentSystemOverlays(.hidden)
+            .onAppear { UIApplication.shared.isIdleTimerDisabled = true; showControls() }
+            .onDisappear { hideTask?.cancel(); UIApplication.shared.isIdleTimerDisabled = false; session.stop() }
+            .onChange(of: session.loading) { _, loading in if !loading { showControls() } }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { session.suspend() }
+                if phase == .active { session.resumeFromBackground() }
+            }
     }
 }
+
 struct TorrentLabView: View {
     @State private var playback: TorrentPlaybackRequest?
     var body: some View {
@@ -363,7 +457,7 @@ struct TorrentLabView: View {
             Text("Torrent Playback Lab").font(.largeTitle.bold())
             Text("Big Buck Bunny").font(.title2.bold())
             Text("Blender’s open movie, distributed as a public torrent. This exercises on-device torrent fetching and native video decoding. First playback depends on available peers or the torrent’s web seeds.").foregroundStyle(.secondary)
-            Text("No PC or paid service is used. Torrent data stays in a temporary cache and is removed when playback closes.").font(.footnote).foregroundStyle(.secondary)
+            Text("No PC or paid service is used. Use Save Offline to download the complete video into Downloads. Unsaved playback data is removed when playback closes.").font(.footnote).foregroundStyle(.secondary)
             Button { playback = TorrentPlaybackRequest(title: "Big Buck Bunny · Torrent Lab", streams: [Stream(name: "Public open movie torrent", url: "https://webtorrent.io/torrents/big-buck-bunny.torrent")], episodeID: "torrent-lab-bbb") } label: { Label("Play torrent", systemImage: "play.fill") }.buttonStyle(.borderedProminent).foregroundStyle(.black)
         }.padding(24).fullScreenCover(item: $playback) { TorrentPlayerScreen(request: $0) }
     }

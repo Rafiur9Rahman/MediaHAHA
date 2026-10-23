@@ -80,6 +80,12 @@ import MobileVLCKit
         try await waitUntil("Play now resolves without waiting again", timeout: 5, condition: { session.episodeID == "cancel:2" })
         XCTAssertEqual(resolved, ["cancel:2"])
     }
+    func testPlaybackClock() {
+        XCTAssertEqual(PlaybackClock.string(19), "0:19")
+        XCTAssertEqual(PlaybackClock.string(3084), "51:24")
+        XCTAssertEqual(PlaybackClock.string(7384), "2:03:04")
+        XCTAssertEqual(PlaybackClock.string(.nan), "0:00")
+    }
     func testTorrentFileRouting() {
         let files = [TorrentFile(index: 0, name: "Season/episode1.mkv", length: 10), TorrentFile(index: 1, name: "Season/episode2.mkv", length: 20)]
         XCTAssertNil(TorrentInput.preferredFile(files, source: Stream(infoHash: String(repeating: "a", count: 40))))
@@ -97,7 +103,10 @@ import MobileVLCKit
         defer { try? FileManager.default.removeItem(at: fixture) }
         let library = Library(); library.record("native-torrent-test", time: 0)
         let request = TorrentPlaybackRequest(title: "TCP fixture", streams: [Stream(url: "https://example.invalid/fixture.mp4", fileIdx: 0)], episodeID: "native-torrent-test")
-        let session = TorrentPlaybackSession(request: request, library: library, verificationFile: fixture)
+        let offlineRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: offlineRoot) }
+        let downloads = Downloads(directory: offlineRoot)
+        let session = TorrentPlaybackSession(request: request, library: library, verificationFile: fixture, downloads: downloads)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene); let controller = UIViewController()
         window.rootViewController = controller; window.makeKeyAndVisible(); session.player.drawable = controller.view
@@ -114,6 +123,14 @@ import MobileVLCKit
         XCTAssertEqual(session.position, pausedAt, accuracy: 0.6)
         session.seek(2); session.togglePause()
         try await waitUntil("Seek resumes from a requested torrent range", condition: { session.position >= 2.2 })
+        session.suspend()
+        try await Task.sleep(for: .seconds(2))
+        session.resumeFromBackground()
+        XCTAssertNil(session.error, "A brief app switch preserves the torrent session")
+        session.saveOffline()
+        try await waitUntil("Selected torrent saves in Downloads", timeout: 30, condition: { downloads.movies.count == 1 })
+        let saved = try XCTUnwrap(downloads.movies.first)
+        XCTAssertEqual(try Data(contentsOf: downloads.url(for: saved)), data)
         session.stop()
         try await waitUntil("Closing torrent playback deletes its cache", condition: { !FileManager.default.fileExists(atPath: folder.path) })
     }

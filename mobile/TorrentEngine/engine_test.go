@@ -75,8 +75,30 @@ func TestPeerTransferRangesAndCleanup(t *testing.T) {
 	if resp.StatusCode != 404 {
 		t.Fatal("unauthenticated access")
 	}
+	if err = engine.DownloadSelected(); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(20 * time.Second)
+	for {
+		json.Unmarshal([]byte(engine.Snapshot()), &s)
+		if s.Completed == s.Total && s.Total > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("offline download timed out")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	saved := filepath.Join(t.TempDir(), "saved.mp4")
+	if err = engine.ExportSelected(saved); err != nil {
+		t.Fatal(err)
+	}
 	engine.Close()
 	engine.Close()
+	persisted, err := os.ReadFile(saved)
+	if err != nil || !bytes.Equal(persisted, payload) {
+		t.Fatal("offline copy did not survive cache cleanup")
+	}
 	if _, err = os.Stat(root); !os.IsNotExist(err) {
 		t.Fatal("session cache not removed")
 	}
