@@ -28,6 +28,8 @@ struct Stream: Decodable {
     var title: String?
     var url: String?
     var infoHash: String?
+    var fileIdx: Int?
+    var sources: [String]?
     var description: String?
     var behaviorHints: StreamHints?
 }
@@ -167,6 +169,23 @@ struct OfflineMovie: Codable, Identifiable {
                 var folder = directory; try? folder.setResourceValues(values)
             } catch { if !Task.isCancelled { self.error = "Download failed: " + error.localizedDescription } }
         }
+    }
+    func remove(_ movie: OfflineMovie) {
+        let updated = movies.filter { $0.id != movie.id }
+        do {
+            try JSONEncoder().encode(updated).write(to: directory.appendingPathComponent("index.json"), options: .atomic)
+            movies = updated
+            try FileManager.default.removeItem(at: url(for: movie))
+        } catch { self.error = "Could not remove download: " + error.localizedDescription }
+    }
+    func register(id: UUID, title: String, filename: String) throws {
+        let movie = OfflineMovie(id: id, title: title, filename: filename)
+        let updated = movies + [movie]
+        do { try JSONEncoder().encode(updated).write(to: directory.appendingPathComponent("index.json"), options: .atomic) }
+        catch { try? FileManager.default.removeItem(at: directory.appendingPathComponent(filename)); throw error }
+        movies = updated
+        var values = URLResourceValues(); values.isExcludedFromBackup = true
+        var folder = directory; try? folder.setResourceValues(values)
     }
     func cancel(_ id: UUID) { tasks[id]?.cancel() }
 }
